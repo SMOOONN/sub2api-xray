@@ -38,7 +38,7 @@ Sub2API Xray 是 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的持续维护�
 
 ## 当前版本
 
-当前版本为 **0.2.25-xray7**，基于官方 v0.2.25，包含请求头身份变量及隐私保护、上游分组同步、错误透传和 WebSocket 安全更新；恢复官方控件尺寸、收窄账号筛选，并自动清理订阅中移除的节点。删除订阅源会同时移除所属节点，相关账号改为无代理直连。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
+当前版本为 **0.2.26-xray7**，基于官方 v0.2.26，同步协议转换、流式工具调用、用量统计、Kimi K3.1、代理状态及账号统计更新，保留 Xray、私有资源和重试过滤器。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
 
 ## ⚠️ 重要提醒
 

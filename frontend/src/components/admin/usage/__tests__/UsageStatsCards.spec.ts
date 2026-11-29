@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 
+import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import UsageStatsCards from '../UsageStatsCards.vue'
+
+enableAutoUnmount(afterEach)
 
 const messages: Record<string, string> = {
   'usage.totalRequests': 'Total Requests',
@@ -43,7 +47,21 @@ const stats = {
   average_duration_ms: 250,
 }
 
+function getTooltipElement(): HTMLDivElement {
+  const tooltip = document.body.querySelector('[role="tooltip"]')
+  if (!(tooltip instanceof HTMLDivElement)) {
+    throw new Error('tooltip element not found')
+  }
+  return tooltip
+}
+
 describe('UsageStatsCards', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
   it('shows cache token breakdown values', () => {
     const wrapper = mount(UsageStatsCards, {
       props: {
@@ -52,6 +70,7 @@ describe('UsageStatsCards', () => {
       global: {
         stubs: {
           Icon: true,
+          Teleport: true,
         },
       },
     })
@@ -63,13 +82,14 @@ describe('UsageStatsCards', () => {
     expect(text).toContain('12')
     expect(text).toContain('Cache Read')
     expect(text).toContain('22')
-    expect(wrapper.html()).toContain('right-0 top-full')
-    expect(wrapper.html()).toContain('w-[min(14rem,calc(100vw-2rem))]')
-    expect(wrapper.html()).toContain('sm:left-1/2 sm:right-auto sm:w-56 sm:-translate-x-1/2')
+    const tooltip = wrapper.get('[role="tooltip"]')
+    expect(tooltip.classes()).toContain('w-56')
+    expect(tooltip.classes()).toContain('max-w-[calc(100vw-1rem)]')
   })
 
   it('keeps the cache tooltip out of the layout while it is hidden', () => {
     const wrapper = mount(UsageStatsCards, {
+      attachTo: document.body,
       props: {
         stats,
       },
@@ -80,13 +100,40 @@ describe('UsageStatsCards', () => {
       },
     })
 
-    const tooltip = wrapper.findAll('span').find((el) => el.classes().includes('group-hover:block'))
+    // 浮层挂到 body 且默认 display: none，固定宽度不会撑宽窄屏页面
+    const tooltip = getTooltipElement()
+    expect(wrapper.element.contains(tooltip)).toBe(false)
+    expect(tooltip.classList.contains('fixed')).toBe(true)
+    expect(tooltip.style.display).toBe('none')
+  })
 
-    expect(tooltip).toBeDefined()
-    // `opacity-0` hides the tooltip visually but keeps it in the layout, so its
-    // fixed width still widens the document and causes horizontal scrolling on
-    // narrow screens. `hidden` (display: none) takes it out of the flow.
-    expect(tooltip?.classes()).toContain('hidden')
-    expect(tooltip?.classes()).not.toContain('opacity-0')
+  it.each([
+    { edge: 'left', x: 20, y: 40 },
+    { edge: 'right', x: 359, y: 100 },
+  ])('keeps the cache tooltip inside a narrow viewport at the $edge edge', async ({ x, y }) => {
+    const viewportWidth = 375
+    const tooltipWidth = 224
+    const tooltipHeight = 80
+    vi.stubGlobal('innerWidth', viewportWidth)
+    const wrapper = mount(UsageStatsCards, {
+      attachTo: document.body,
+      props: { stats },
+      global: { stubs: { Icon: true } },
+    })
+    const trigger = wrapper.getComponent(HelpTooltip).get('.group')
+    const tooltip = getTooltipElement()
+    vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(x, y, 16, 16))
+    vi.spyOn(tooltip, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, tooltipWidth, tooltipHeight))
+
+    await trigger.trigger('mouseenter')
+    await nextTick()
+
+    expect(tooltip.style.display).not.toBe('none')
+    const left = Number.parseFloat(tooltip.style.left)
+    const top = Number.parseFloat(tooltip.style.top)
+    expect(left).toBeGreaterThanOrEqual(8)
+    expect(left + tooltipWidth).toBeLessThanOrEqual(viewportWidth - 8)
+    expect(top).toBeGreaterThanOrEqual(8)
+    expect(top + tooltipHeight).toBeLessThanOrEqual(window.innerHeight - 8)
   })
 })
