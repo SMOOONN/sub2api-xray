@@ -829,6 +829,10 @@ func (s *OpenAIGatewayService) handleErrorResponseWithDecision(ctx context.Conte
 		errMsg = upstreamMsg
 	}
 
+	// Explicit upstream rate limits are the only status where the provider's
+	// own cooldown hint is safe to forward (see UpstreamRateLimitRetryAfterSeconds).
+	SetUpstreamRateLimitRetryAfter(c, resp.StatusCode, resp.Header, body, s.cfg)
+
 	writeOpenAIResponsesFallbackError(c, statusCode, errType, errMsg)
 
 	if upstreamMsg == "" {
@@ -990,6 +994,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithDecision(resp *http.
 		return nil, &UpstreamFailoverError{
 			StatusCode:             resp.StatusCode,
 			ResponseBody:           body,
+			ResponseHeaders:        resp.Header.Clone(),
 			RetryableOnSameAccount: false,
 		}
 	}
@@ -1009,6 +1014,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponseWithDecision(resp *http.
 		errType = "api_error"
 	}
 
+	SetUpstreamRateLimitRetryAfter(c, resp.StatusCode, resp.Header, body, s.cfg)
 	writeError(c, resp.StatusCode, errType, upstreamMsg)
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 }

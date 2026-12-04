@@ -38,7 +38,7 @@ Sub2API Xray は [Sub2API](https://github.com/Wei-Shaw/sub2api) の継続的に�
 
 ## 現在のバージョン
 
-現在のバージョンは **0.2.26-xray7** です。公式 v0.2.26 をベースに、プロトコル変換、ストリーミングのツール呼び出し、使用量集計、Kimi K3.1、プロキシ状態とアカウント統計の更新を取り込み、Xray、プライベートリソース、リトライフィルターを維持しています。インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
+現在のバージョンは **0.2.27-xray7** です。公式 v0.2.27 と公式の DOMPurify セキュリティ修正を取り込み、アカウント監査の除外、ゲートウェイのリトライと Retry-After、Codex モデル一覧、使用量エクスポートと料金を更新しています。Xray、プライベートリソース、リトライフィルターを維持し、インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
 
 ## ⚠️ 重要なお知らせ
 

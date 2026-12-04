@@ -6,6 +6,8 @@ Each build uses GoReleaser OSS in snapshot mode with the selected release versio
 
 Go caches are isolated by target and refreshed on each source commit, with fallback to the preceding target cache. Save uses the original restore key, even if a build hook changes `go.sum`. Matrix jobs upload uniquely named artifacts. The publishing job extracts only the regular Linux binary from each verified archive and restores its executable permission before constructing Docker contexts. QEMU remains limited to runtime-image instructions. DockerHub images are omitted when its credentials are absent; GHCR is always retained. Simple mode still publishes only the amd64 GHCR image and the simple release description.
 
+Commit the VERSION bump before creating the release tag. Source archives and Docker builds without `.git` embed that file, so the tagged source must carry the release version.
+
 All build jobs use the commit resolved by `prepare`, including a manual release's selected tag. Helper scripts come from the workflow revision and are passed as a run-local artifact, so older application tags do not need to contain the new scripts. The workflow serializes release runs to prevent simultaneous updates to moving image tags.
 
 Publishing waits for successful CI and Security Scan push runs for the exact source commit and tag, including every required job. The optional native macOS dispatch job is excluded. The gate runs before building release artifacts and again before publication; missing runs wait up to one hour, while failed, cancelled or skipped required checks stop the release.
