@@ -442,6 +442,24 @@ func (s *UserResourceService) normalizeAndValidateAccountPayload(ctx context.Con
 		return err
 	}
 
+	if platform == PlatformOllamaCloud && s.billingService != nil {
+		next := &Account{
+			Platform: platform, Type: accountType, Status: status,
+			Schedulable: toBool(state["schedulable"]),
+			Credentials: userResourceMap(state["credentials"]), Extra: userResourceMap(state["extra"]),
+		}
+		previous := &Account{
+			Platform: urAsString(existing["platform"]), Status: urAsString(existing["status"]),
+			Schedulable: toBool(existing["schedulable"]),
+			Credentials: userResourceMap(existing["credentials"]), Extra: userResourceMap(existing["extra"]),
+		}
+		if existing == nil || ollamaCloudPricingGateRevalidationNeeded(previous.Platform, ollamaCloudOutboundModelNames(previous), ollamaCloudSchedulableBySave(previous), next) {
+			if err := validateOllamaCloudAccountModelPricingGate(s.billingService, next); err != nil {
+				return err
+			}
+		}
+	}
+
 	groupIDs, err := strictPositiveIDSlice(payload["group_ids"], "group_ids")
 	if err != nil {
 		return err
@@ -561,10 +579,8 @@ func normalizeAndValidateUserProviderAccountCredentials(platform string, credent
 
 	protocol := strings.ToLower(strings.TrimSpace(urAsString(credentials["api_protocol"])))
 	if protocol == "" {
-		protocol = APIProtocolChatCompletions
-		if profile.Routing == ProviderRoutingByModel {
-			protocol = APIProtocolAdaptive
-		}
+		account := Account{Platform: platform, Type: AccountTypeAPIKey}
+		protocol = account.GetAPIProtocol()
 	}
 	if err := validateAllowedValue("credentials.api_protocol", protocol, APIProtocolAdaptive, APIProtocolChatCompletions, APIProtocolAnthropic, APIProtocolResponses); err != nil {
 		return err

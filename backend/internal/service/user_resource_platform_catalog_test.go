@@ -10,7 +10,7 @@ import (
 
 func TestUserResourceNewPlatformAccountAdmission(t *testing.T) {
 	svc := NewUserResourceService(nil, nil, nil, nil)
-	for _, platform := range []string{PlatformTypeSafe, PlatformCommandCode, PlatformCline} {
+	for _, platform := range []string{PlatformTypeSafe, PlatformCommandCode, PlatformCline, PlatformOllamaCloud} {
 		t.Run(platform, func(t *testing.T) {
 			payload := map[string]any{
 				"name": "new platform", "platform": platform, "type": AccountTypeAPIKey,
@@ -49,8 +49,23 @@ func TestUserResourceModelRoutedProvidersValidateProtocolRules(t *testing.T) {
 	require.NoError(t, normalizeAndValidateUserProviderAccountCredentials(PlatformKimi, map[string]any{"protocol_rules": "unused-legacy-value"}))
 }
 
+func TestUserResourceProviderProtocolMatchesGatewayDefault(t *testing.T) {
+	for platform := range providerProfiles {
+		t.Run(platform, func(t *testing.T) {
+			credentials := map[string]any{}
+			require.NoError(t, normalizeAndValidateUserProviderAccountCredentials(platform, credentials))
+			account := Account{Platform: platform, Type: AccountTypeAPIKey}
+			require.Equal(t, account.GetAPIProtocol(), credentials["api_protocol"])
+
+			credentials["api_protocol"] = APIProtocolChatCompletions
+			require.NoError(t, normalizeAndValidateUserProviderAccountCredentials(platform, credentials))
+			require.Equal(t, APIProtocolChatCompletions, credentials["api_protocol"])
+		})
+	}
+}
+
 func TestUserResourceNewPlatformModelPreviewKeepsOwnerPolicy(t *testing.T) {
-	for _, platform := range []string{PlatformCommandCode, PlatformCline, PlatformKimi, PlatformMiniMax} {
+	for _, platform := range []string{PlatformCommandCode, PlatformCline, PlatformKimi, PlatformMiniMax, PlatformOllamaCloud} {
 		t.Run(platform, func(t *testing.T) {
 			upstream := &userModelSyncHTTPUpstream{responseBody: `{"data":[{"id":"supported-model"}]}`}
 			testService := &AccountTestService{httpUpstream: upstream, cfg: upstreamModelSyncTestConfig()}

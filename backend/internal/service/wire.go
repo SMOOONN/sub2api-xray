@@ -139,8 +139,10 @@ func ProvideUserResourceService(
 	proxyLatencyCache ProxyLatencyCache,
 	accountTestService *AccountTestService,
 	tokenRefreshService *TokenRefreshService,
+	billingService *BillingService,
 ) *UserResourceService {
 	svc := NewUserResourceService(db, subscriptionService, billingCacheService, authCacheInvalidator)
+	svc.billingService = billingService
 	svc.SetAccountMaintenanceServices(accountTestService, tokenRefreshService)
 	svc.SetOAuthServices(oauthService, openAIOAuthService, geminiOAuthService, antigravityOAuthService, grokOAuthService)
 	svc.SetGroupSupportServices(dashboardService, groupCapacityService, userGroupRateRepo)

@@ -660,6 +660,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 		if c.rewriteModelsETag != nil {
 			payload = c.rewriteModelsETag(payload)
 		}
+		if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(payload); changed {
+			payload = rewritten
+		}
 	}
 	return c.conn.Write(ctx, msgType, payload)
 }
@@ -742,15 +745,19 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	if initialRequestModel == "" {
 		initialRequestModel = openAIWSPassthroughRequestModelForFrame(firstClientMessage)
 	}
+	retryFilterModel := initialRequestModel
 	if hooks != nil && hooks.MapRequestModel != nil {
 		mappedModel, mapErr := hooks.MapRequestModel(1, initialRequestModel)
 		if mapErr != nil {
 			return mapErr
 		}
 		if mappedModel = strings.TrimSpace(mappedModel); mappedModel != "" {
+			retryFilterModel = mappedModel
 			firstClientMessage = s.ReplaceModelInBody(firstClientMessage, mappedModel)
 		}
 	}
+	ctx = withRetryFilterWSTurn(ctx, retryFilterModel, retryFilterWSFirstTurnReplaySafe(firstClientMessage))
+	c.Request = c.Request.WithContext(ctx)
 	capturedSessionModel := openAIWSPassthroughPolicyModelForFrame(account, firstClientMessage)
 	if capturedSessionModel != "" && capturedSessionModel != strings.TrimSpace(gjson.GetBytes(firstClientMessage, "model").String()) {
 		firstClientMessage = s.ReplaceModelInBody(firstClientMessage, capturedSessionModel)
@@ -890,6 +897,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		upstreamConn, statusCode, handshakeHeaders, err = dialer.Dial(dialCtx, wsURL, headers, proxyURL)
 		cancelDial()
 		if err == nil {
+			recordOpenAIWSUpstreamMessageLimit(account.ID, handshakeHeaders)
 			break
 		}
 		var handshakeErr *openAIWSHandshakeError
@@ -898,6 +906,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			responseBody = handshakeErr.Body
 		}
 		dialErr := &openAIWSDialError{StatusCode: statusCode, ResponseHeaders: cloneHeader(handshakeHeaders), ResponseBody: responseBody, Err: err}
+		if requestPreviousResponseID == "" {
+			if failure := s.interceptOpenAIWSRetryFilterFailure(ctx, c, account, statusCode, handshakeHeaders, responseBody, extractUpstreamErrorMessage(responseBody)); failure != nil {
+				return failure
+			}
+		}
 		if s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidWSDialError(dialErr) && !agentTaskRecoveryTried {
 			agentTaskRecoveryTried = true
 			if recoveryErr := s.recoverAgentIdentityTask(ctx, account, account.GetCredential("task_id")); recoveryErr != nil {
@@ -1308,6 +1321,12 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					return nil
 				}
 				errCodeRaw, errTypeRaw, errMsgRaw := parseOpenAIWSErrorEventFields(payload)
+				if (eventType == "error" || eventType == "response.failed") && !wroteDownstream && completedTurns.Load() == 0 && requestPreviousResponseID == "" {
+					message := extractOpenAISSEErrorMessage(payload)
+					if failure := s.interceptOpenAIWSRetryFilterFailure(ctx, c, account, openAIStreamFailureStatus(payload, message), handshakeHeaders, payload, message); failure != nil {
+						return failure
+					}
+				}
 				isPreOutputRateLimit := eventType == "error" && !wroteDownstream && isOpenAIWSRateLimitError(errCodeRaw, errTypeRaw, errMsgRaw)
 				if (eventType == "error" || eventType == "response.failed") && !failureAccountSideEffectsApplied && !isPreOutputRateLimit {
 					failureAccountSideEffectsApplied = s.handleOpenAIWSFailureAccountSideEffects(ctx, account, capturedSessionModel, handshakeHeaders, payload)
@@ -1434,18 +1453,15 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		// The relay ran over the WebSocket transport, so a missing managed
 		// proxy is an unknown route (http.DefaultClient), not a direct one.
 		wsProxyID, wsProxyName := opsUpstreamWSProxyAttribution(account)
-		failoverErr := s.newOpenAIFirstOutputTimeoutError(
+		failoverErr := s.newOpenAIWSFirstOutputTimeoutError(
 			ctx,
 			c,
 			account,
 			wsProxyID,
 			wsProxyName,
-			deadline.startedAt,
-			deadline.requestModel,
-			deadline.reasoningEffort,
-			deadline.timeout,
-			"websocket_first_semantic_output",
+			deadline,
 			handshakeHeaders,
+			turnCount == 0 && !relayExit.WroteDownstream,
 		)
 		if turnCount == 0 && !relayExit.WroteDownstream {
 			relayErr = failoverErr

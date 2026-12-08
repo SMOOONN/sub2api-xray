@@ -58,6 +58,7 @@ type UserResourceService struct {
 	db                   *sql.DB
 	subscriptionService  *SubscriptionService
 	billingCacheService  *BillingCacheService
+	billingService       *BillingService
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	accountTestService   *AccountTestService
 	tokenRefreshService  *TokenRefreshService

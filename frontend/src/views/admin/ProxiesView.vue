@@ -1847,7 +1847,7 @@ const buildProxyQueryFilters = () => ({
   status: (filters.status || undefined) as 'active' | 'inactive' | 'expired' | undefined,
   owner_scope: (filters.owner_scope || undefined) as 'system' | 'user' | undefined,
   source_id: filters.source_id ? Number(filters.source_id) : undefined,
-  search: searchQuery.value || undefined,
+  search: searchQuery.value.trim() || undefined,
   sort_by: sortState.sort_by,
   sort_order: sortState.sort_order
 })

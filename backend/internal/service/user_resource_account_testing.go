@@ -131,8 +131,14 @@ func availableUserAccountTestModels(account *Account) []UserAccountTestModel {
 	// platform's own candidate models instead of falling through to the Claude
 	// defaults; this matches the admin-side group model list for the platform.
 	if account.IsMultiProtocolAPIKey() {
+		modelIDs := userResourceDefaultModelsListCandidateIDs(account.Platform)
+		if account.IsOllamaCloud() && len(account.GetModelMapping()) == 0 {
+			if allowed := account.GetOllamaCloudOutboundModels(); len(allowed) > 0 {
+				modelIDs = allowed
+			}
+		}
 		defaults := make([]UserAccountTestModel, 0)
-		for _, id := range userResourceDefaultModelsListCandidateIDs(account.Platform) {
+		for _, id := range modelIDs {
 			defaults = append(defaults, UserAccountTestModel{ID: id, Type: "model", DisplayName: id})
 		}
 		return mappedUserAccountTestModels(account.GetModelMapping(), defaults)

@@ -164,7 +164,7 @@ export default {
       showCredentials: '显示认证信息',
       hideCredentials: '隐藏认证信息',
       publicToUsers: '公开给普通用户使用',
-      searchProxies: '搜索代理...',
+      searchProxies: '搜索代理名称或 IP...',
       selectorAccountCount: '{count} 个账号',
       selectorAccountCountTitle: '当前绑定此代理的账号数',
       protocols: {

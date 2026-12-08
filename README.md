@@ -38,7 +38,7 @@ The user resource workspace is controlled by `enable_user_resources` and is disa
 
 ## Current Version
 
-The current version is **0.2.27-xray7**, based on upstream v0.2.27 with the upstream DOMPurify security fix. It synchronizes account moderation exclusions, gateway retry and Retry-After behavior, Codex model catalogs, usage exports and pricing while retaining Xray, private resources and retry filters. Installers and updates use [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray).
+The current release is **0.2.28-xray7**, based on upstream v0.2.28. It adds cross-platform account pools and Ollama Cloud support, updates Codex and Gemini forwarding, and retains Xray, private resources and configurable retry rules. Installers and updates use [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray).
 
 ## ⚠️ Important Notice
 

@@ -38,7 +38,7 @@ Sub2API Xray 是 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的持续维护�
 
 ## 当前版本
 
-当前版本为 **0.2.27-xray7**，基于官方 v0.2.27，并纳入官方 DOMPurify 安全修复；同步账户审计排除、网关重试与 Retry-After、Codex 模型目录、用量导出及定价更新，保留 Xray、私有资源和重试过滤器。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
+当前正式版本为 **0.2.28-xray7**，基于官方 v0.2.28。新增跨平台账号池和 Ollama Cloud 平台，更新 Codex 与 Gemini 转发，保留 Xray、私有资源和可配置的重试规则。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
 
 ## ⚠️ 重要提醒
 

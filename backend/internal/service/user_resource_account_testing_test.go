@@ -8,6 +8,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAvailableUserAccountTestModelsUsesOwnerAccountMapping(t *testing.T) {
@@ -63,6 +64,42 @@ func TestAvailableUserAccountTestModelsCNProvidersUseProviderDefaults(t *testing
 	}
 }
 
+func TestAvailableUserAccountTestModelsOllamaConfiguredModels(t *testing.T) {
+	account := &Account{
+		Platform: PlatformOllamaCloud,
+		Type:     AccountTypeAPIKey,
+		Extra:    map[string]any{"allowed_models": []any{"custom-priced-model", "custom-priced-model"}},
+	}
+	models := availableUserAccountTestModels(account)
+	require.Equal(t, []UserAccountTestModel{{ID: "custom-priced-model", Type: "model", DisplayName: "custom-priced-model"}}, models)
+
+	account.Credentials = map[string]any{"model_mapping": map[string]any{"public-alias": "custom-priced-model"}}
+	models = availableUserAccountTestModels(account)
+	require.Equal(t, []UserAccountTestModel{{ID: "public-alias", Type: "model", DisplayName: "public-alias"}}, models)
+
+	account.Credentials = nil
+	account.Extra = nil
+	models = availableUserAccountTestModels(account)
+	ids := make([]string, len(models))
+	for i, model := range models {
+		ids[i] = model.ID
+	}
+	require.Equal(t, DefaultOllamaCloudModelIDs(), ids)
+}
+
+func TestGetAccountTestModelsRejectsForeignOwner(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	mock.ExpectQuery(`(?s)SELECT .*FROM accounts a.*WHERE a.id = \$1 AND a.owner_user_id = \$2`).
+		WithArgs(int64(42), int64(99)).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	svc := NewUserResourceService(db, nil, nil, nil)
+	_, err = svc.GetAccountTestModels(context.Background(), 99, 42)
+	require.ErrorIs(t, err, ErrUserResourceNotFound)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 func TestStreamAccountTestRejectsForeignAccountBeforeUpstreamTest(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
@@ -95,11 +132,12 @@ func TestStreamAccountTestRejectsForeignAccountBeforeUpstreamTest(t *testing.T) 
 func TestProvideUserResourceServiceWiresAccountMaintenanceServices(t *testing.T) {
 	accountTestService := &AccountTestService{}
 	tokenRefreshService := &TokenRefreshService{}
+	billingService := &BillingService{}
 	svc := ProvideUserResourceService(
 		nil, nil, nil, nil,
 		nil, nil, nil, nil, nil,
 		nil, nil, nil, nil, nil,
-		accountTestService, tokenRefreshService,
+		accountTestService, tokenRefreshService, billingService,
 	)
 	defer func() { _ = svc.Close() }()
 
@@ -109,4 +147,5 @@ func TestProvideUserResourceServiceWiresAccountMaintenanceServices(t *testing.T)
 	if svc.tokenRefreshService != tokenRefreshService {
 		t.Fatal("token refresh service was not wired into user resources")
 	}
+	require.Same(t, billingService, svc.billingService)
 }

@@ -306,17 +306,7 @@ func (r *proxyRepository) ListWithOwnerScope(ctx context.Context, params paginat
 }
 
 func (r *proxyRepository) listWithFiltersAndOwnerScope(ctx context.Context, params pagination.PaginationParams, protocol, status, search, ownerScope string) ([]service.Proxy, *pagination.PaginationResult, error) {
-	q := r.client.Proxy.Query()
-	q = applyProxyOwnerScope(q, ownerScope)
-	if protocol != "" {
-		q = q.Where(proxy.ProtocolEQ(protocol))
-	}
-	if status != "" {
-		q = q.Where(proxy.StatusEQ(status))
-	}
-	if search != "" {
-		q = q.Where(proxy.Or(proxy.NameContainsFold(search), proxy.HostContainsFold(search)))
-	}
+	q := r.filteredProxyQuery(protocol, status, search, ownerScope, 0)
 
 	total, err := q.Count(ctx)
 	if err != nil {
@@ -353,18 +343,7 @@ func (r *proxyRepository) ListWithAccountCountAndOwnerScope(ctx context.Context,
 }
 
 func (r *proxyRepository) listWithFiltersAndAccountCountAndOwnerScope(ctx context.Context, params pagination.PaginationParams, protocol, status, search, ownerScope string, sourceID int64) ([]service.ProxyWithAccountCount, *pagination.PaginationResult, error) {
-	q := r.client.Proxy.Query()
-	q = applyProxyOwnerScope(q, ownerScope)
-	q = applyProxySourceFilter(q, sourceID)
-	if protocol != "" {
-		q = q.Where(proxy.ProtocolEQ(protocol))
-	}
-	if status != "" {
-		q = q.Where(proxy.StatusEQ(status))
-	}
-	if search != "" {
-		q = q.Where(proxy.Or(proxy.NameContainsFold(search), proxy.HostContainsFold(search)))
-	}
+	q := r.filteredProxyQuery(protocol, status, search, ownerScope, sourceID)
 
 	total, err := q.Count(ctx)
 	if err != nil {
@@ -414,6 +393,24 @@ func applyProxySourceFilter(q *dbent.ProxyQuery, sourceID int64) *dbent.ProxyQue
 			b.Ident(s.C(proxy.FieldExtra)).WriteString(" ->> ").Arg("source_id").WriteString(" = ").Arg(wanted)
 		}))
 	})
+}
+
+func (r *proxyRepository) filteredProxyQuery(protocol, status, search, ownerScope string, sourceID int64) *dbent.ProxyQuery {
+	q := applyProxyOwnerScope(r.client.Proxy.Query(), ownerScope)
+	q = applyProxySourceFilter(q, sourceID)
+	if protocol != "" {
+		q = q.Where(proxy.ProtocolEQ(protocol))
+	}
+	if status != "" {
+		q = q.Where(proxy.StatusEQ(status))
+	}
+	if search = strings.TrimSpace(search); search != "" {
+		q = q.Where(proxy.Or(
+			proxy.NameContainsFold(search),
+			proxy.HostContainsFold(search),
+		))
+	}
+	return q
 }
 
 func (r *proxyRepository) listWithAccountCountSort(ctx context.Context, q *dbent.ProxyQuery, params pagination.PaginationParams, total int) ([]service.ProxyWithAccountCount, *pagination.PaginationResult, error) {
