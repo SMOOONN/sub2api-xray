@@ -28,7 +28,7 @@
         <div
           v-for="subscription in subscriptions"
           :key="subscription.id"
-          class="overflow-hidden rounded-lg border bg-white dark:bg-dark-800"
+          class="overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-dark-800"
           :class="platformBorderClass(subscription.group?.platform || '')"
         >
           <!-- Header -->
@@ -110,11 +110,28 @@
               }}</span>
             </div>
 
-            <div v-if="subscription.pool_health" class="space-y-2 rounded-lg border border-gray-100 p-3 dark:border-dark-700">
-              <div class="flex items-center justify-between text-sm">
+            <div
+              v-if="subscription.pool_health"
+              class="space-y-2 rounded-xl border border-gray-100 p-3 dark:border-dark-700"
+              :title="t('userSubscriptions.poolHealthTooltip', {
+                available: subscription.pool_health.available,
+                rateLimited: subscription.pool_health.rate_limited,
+                total: subscription.pool_health.total
+              })"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span class="font-medium text-gray-700 dark:text-gray-200">{{ t('userSubscriptions.poolHealth') }}</span>
-                <span class="text-xs text-gray-500">
-                  {{ subscription.pool_health.available }}/{{ subscription.pool_health.rate_limited }}/{{ subscription.pool_health.total }}
+                <span class="inline-flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                  <span class="inline-flex items-center gap-1">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                    {{ t('myResources.table.available') }} {{ subscription.pool_health.available }}
+                  </span>
+                  <span v-if="subscription.pool_health.rate_limited > 0" class="inline-flex items-center gap-1">
+                    <span class="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true"></span>
+                    {{ t('myResources.table.rateLimited') }} {{ subscription.pool_health.rate_limited }}
+                  </span>
+                  <span class="text-gray-400 dark:text-gray-500">·</span>
+                  <span>{{ t('myResources.table.total') }} {{ subscription.pool_health.total }}</span>
                 </span>
               </div>
               <div class="flex h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
@@ -270,6 +287,16 @@
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        :show="!!unsubscribeTarget"
+        :title="t('userSubscriptions.unsubscribe')"
+        :message="t('userSubscriptions.unsubscribeConfirm')"
+        :confirm-text="t('userSubscriptions.unsubscribe')"
+        danger
+        @confirm="confirmUnsubscribe"
+        @cancel="unsubscribeTarget = null"
+      />
     </div>
   </AppLayout>
 </template>
@@ -283,6 +310,7 @@ import subscriptionsAPI from '@/api/subscriptions'
 import { unsubscribeSubscription } from '@/api/myResources'
 import type { UserSubscription } from '@/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTimeToMinute } from '@/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
@@ -350,10 +378,18 @@ function healthWidth(value: number, total: number): string {
   return `${Math.max(0, Math.min(100, (value / total) * 100))}%`
 }
 
-async function unsubscribe(subscription: UserSubscription): Promise<void> {
-  if (!window.confirm(t('userSubscriptions.unsubscribeConfirm'))) return
+const unsubscribeTarget = ref<UserSubscription | null>(null)
+
+function unsubscribe(subscription: UserSubscription): void {
+  unsubscribeTarget.value = subscription
+}
+
+async function confirmUnsubscribe(): Promise<void> {
+  const target = unsubscribeTarget.value
+  if (!target) return
+  unsubscribeTarget.value = null
   try {
-    await unsubscribeSubscription(subscription.id)
+    await unsubscribeSubscription(target.id)
     appStore.showSuccess(t('userSubscriptions.unsubscribeSuccess'))
     await loadSubscriptions()
   } catch (error) {

@@ -18,3 +18,7 @@ type accountOwnerScopeLister interface {
 type proxyOwnerScopeLister interface {
 	ListProxiesWithAccountCountByOwnerScope(ctx context.Context, page, pageSize int, protocol, status, search, ownerScope string, sourceID int64, sortBy, sortOrder string) ([]service.ProxyWithAccountCount, int64, error)
 }
+
+type redeemCodeOwnerScopeLister interface {
+	ListRedeemCodesByOwnerScope(ctx context.Context, page, pageSize int, codeType, status, search, ownerScope, sortBy, sortOrder string) ([]service.RedeemCode, int64, error)
+}

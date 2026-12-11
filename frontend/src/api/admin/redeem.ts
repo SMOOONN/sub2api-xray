@@ -25,6 +25,7 @@ export async function list(
   filters?: {
     type?: RedeemCodeType
     status?: 'active' | 'used' | 'expired' | 'unused' | 'disabled'
+    owner_scope?: 'system' | 'user'
     search?: string
     sort_by?: string
     sort_order?: 'asc' | 'desc'
@@ -180,6 +181,7 @@ export async function getStats(): Promise<{
 export async function exportCodes(filters?: {
   type?: RedeemCodeType
   status?: 'used' | 'expired' | 'unused' | 'disabled'
+  owner_scope?: 'system' | 'user'
   search?: string
   sort_by?: string
   sort_order?: 'asc' | 'desc'

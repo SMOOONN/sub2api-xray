@@ -353,6 +353,9 @@ export default {
       title: '兑换码管理',
       description: '生成和管理兑换码',
       generateCodes: '生成兑换码',
+      allResourceOwners: '全部资源归属',
+      systemResources: '系统资源',
+      userResources: '用户资源',
       columns: {
         code: '兑换码',
         type: '类型',

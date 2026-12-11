@@ -14,6 +14,12 @@ export default {
         payment: '支付设置',
       },
       features: {
+        userResources: {
+          title: '用户资源工作台',
+          description: '开启后普通用户和管理员个人区可管理自己的私有分组、账号、代理、名额分发和自建兑换码。',
+          enabled: '启用用户资源',
+          enabledHint: '默认关闭，避免升级后立即暴露自助账号池能力；关闭时自动拦截 /my/* 路由访问。'
+        },
         channelMonitor: {
           title: '渠道监控',
           description: '启用后在 V1 主动探测与 V2 被动用量监控中二选一。关闭后两种模式的后台任务均停止，用户端入口隐藏。',

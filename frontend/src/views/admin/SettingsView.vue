@@ -7259,17 +7259,21 @@
 
         <div class="card">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">用户资源工作台</h2>
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+              {{ t('admin.settings.features.userResources.title') }}
+            </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              开启后普通用户和管理员个人区可管理自己的分组、账号、代理、订阅分配和订阅兑换码。
+              {{ t('admin.settings.features.userResources.description') }}
             </p>
           </div>
           <div class="space-y-5 p-6">
             <div class="flex items-center justify-between">
               <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">启用用户资源</label>
+                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.settings.features.userResources.enabled') }}
+                </label>
                 <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  默认关闭，避免升级后立即暴露高风险自助账号池能力。
+                  {{ t('admin.settings.features.userResources.enabledHint') }}
                 </p>
               </div>
               <Toggle v-model="form.enable_user_resources" />
@@ -7496,23 +7500,28 @@
           </div>
           <div class="space-y-5 p-6">
             <div class="flex items-center justify-between gap-3">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.retryFilter.enabled') }}</span>
+              <div>
+                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.retryFilter.enabled') }}</span>
+                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.retryFilter.enabledHint') }}</p>
+              </div>
               <Toggle v-model="form.retry_filter_enabled" :aria-label="t('admin.retryFilter.enabled')" />
             </div>
-            <div>
-              <label for="retry-filter-default-preset" class="input-label">{{ t('admin.retryFilter.globalDefault') }}</label>
-              <Select
-                id="retry-filter-default-preset"
-                v-model="form.retry_filter_default_preset_id"
-                :options="retryFilterPresetOptions"
-                :disabled="retryFilterPresetsFailed"
-                :aria-label="t('admin.retryFilter.globalDefault')"
-                aria-describedby="retry-filter-default-preset-hint"
-              />
-              <p id="retry-filter-default-preset-hint" class="input-hint">{{ t('admin.retryFilter.defaultHint') }}</p>
-            </div>
-            <p v-if="retryFilterPresetsFailed" class="text-sm text-amber-600 dark:text-amber-400">{{ t('admin.retryFilter.loadPresetsFailed') }}</p>
-            <ul class="list-disc space-y-1 pl-5 text-xs text-gray-500 dark:text-gray-400"><li>{{ t('admin.retryFilter.scopeLimit') }}</li><li>{{ t('admin.retryFilter.wsLimit') }}</li><li>{{ t('admin.retryFilter.breakerLimit') }}</li></ul>
+            <template v-if="form.retry_filter_enabled">
+              <div>
+                <label for="retry-filter-default-preset" class="input-label">{{ t('admin.retryFilter.globalDefault') }}</label>
+                <Select
+                  id="retry-filter-default-preset"
+                  v-model="form.retry_filter_default_preset_id"
+                  :options="retryFilterPresetOptions"
+                  :disabled="retryFilterPresetsFailed"
+                  :aria-label="t('admin.retryFilter.globalDefault')"
+                  aria-describedby="retry-filter-default-preset-hint"
+                />
+                <p id="retry-filter-default-preset-hint" class="input-hint">{{ t('admin.retryFilter.defaultHint') }}</p>
+              </div>
+              <p v-if="retryFilterPresetsFailed" class="text-sm text-amber-600 dark:text-amber-400">{{ t('admin.retryFilter.loadPresetsFailed') }}</p>
+              <ul class="list-disc space-y-1 pl-5 text-xs text-gray-500 dark:text-gray-400"><li>{{ t('admin.retryFilter.scopeLimit') }}</li><li>{{ t('admin.retryFilter.wsLimit') }}</li><li>{{ t('admin.retryFilter.breakerLimit') }}</li></ul>
+            </template>
           </div>
         </div>
 

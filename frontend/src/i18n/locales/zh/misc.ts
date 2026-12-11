@@ -138,6 +138,7 @@ export default {
     creator: '创建者 #{id}',
     unsubscribe: '退订',
     poolHealth: '号池健康',
+    poolHealthTooltip: '号池实时状态：可用 {available} 个 · 限流 {rateLimited} 个 · 共 {total} 个账号',
     unsubscribeConfirm: '确认退订该订阅？退订后当前 API Key 将不能继续使用该订阅分组。',
     unsubscribeSuccess: '已退订',
     unsubscribeFailed: '退订失败'

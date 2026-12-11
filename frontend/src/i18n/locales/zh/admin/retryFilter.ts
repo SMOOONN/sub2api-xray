@@ -1,6 +1,6 @@
 export default {
   retryFilter: {
-    basicSettings: '基本设置', defaultShort: '全局默认', enablePreset: '启用规则集',
+    basicSettings: '基本设置', defaultShort: '全局默认', pendingDefaultShort: '待保存全局默认', enablePreset: '启用规则集',
     setSummary: '{rules} 条规则 · {accounts} 个账号 · {groups} 个分组',
     searchRules: '搜索规则名称、条件或动作', noSearchResults: '没有匹配的结果', clearSearch: '清除搜索',
     ruleAndConditions: '规则 / 匹配条件', ruleEnabled: '启用规则：{name}', editNamedRule: '编辑规则：{name}', ruleOptions: '规则操作：{name}',
@@ -48,7 +48,8 @@ export default {
     emptyRequest: '空请求', emptyResponse: '空响应', emptyModes: { none: '不启用', body: '零字节或全空白请求体', structured: '结构化空内容', both: '请求体或结构化空内容', responseBoth: '正常完成无输出或输出前异常断流', completed: '正常完成但没有有效输出', interrupted: '产生有效输出前异常断流' },
     retryCount: '重试次数覆盖（0–50）', retryDelay: '重试间隔（0–60000 毫秒）', keepOriginal: '保留原行为', terminateStatus: '返回状态码覆盖', terminateMessage: '返回文案覆盖', invalidRetrySettings: '重试次数必须为 0–50，间隔必须为 0–60000 毫秒。',
     actions: { same_account_retry: '同账号重试', switch_account: '切换账号', terminate: '直接返回', observe: '仅观察' }, actionHints: { same_account_retry: '允许同账号重试，可覆盖重试次数和间隔。', switch_account: '尝试其他账号，并抑制通常的账号惩罚；Alpha Search / Images 链路仍可能向熔断器上报一次失败。', terminate: '停止切换账号，直接返回错误。返回状态码和文案覆盖仅用于此动作。', observe: '记录规则命中，保持原有重试判定。' },
-    deleteConfirm: '删除“{name}”？', deleteHint: '删除预设会同时删除其中的规则。仍被引用的预设需要先解除绑定。', inUse: '此预设仍被账号、分组或全局默认引用，请先解除绑定。', failed: '操作失败，请检查输入后重试。', saved: '重试过滤器已保存。', nameRequired: '请输入名称。', conditionRequired: '请至少配置一个匹配维度。', invalidConditions: '请检查 HTTP 状态码（100–599）和模型通配（仅支持末尾 *）。', switchHint: '启用运行时重试过滤并显示管理页，未命中的失败保留原行为。', configure: '管理预设与规则', defaultHint: '账号与请求分组都没有可用预设时使用。', loadPresetsFailed: '预设加载失败，请刷新后再更改默认预设。',
+    deleteConfirm: '删除“{name}”？', deleteHint: '删除预设会同时删除其中的规则。仍被引用的预设需要先解除绑定。', inUse: '此预设仍被账号、分组或全局默认引用，请先解除绑定。', failed: '操作失败，请检查输入后重试。', saved: '重试过滤器已保存。', nameRequired: '请输入名称。', conditionRequired: '请至少配置一个匹配维度。', invalidConditions: '请检查 HTTP 状态码（100–599）和模型通配（仅支持末尾 *）。', switchHint: '启用运行时重试过滤并显示管理页，未命中的失败保留原行为。', enabledHint: '关闭后停止运行时规则拦截，下方全局默认与策略配置自动收起。', configure: '管理预设与规则', defaultHint: '账号与请求分组都没有可用预设时使用。', loadPresetsFailed: '预设加载失败，请刷新后再更改默认预设。',
+    matchedPreset: '命中规则集', allPresets: '全部规则集', allAccounts: '全部账号', allGroups: '全部分组',
     filters: '筛选', autoRefresh: '自动刷新', timeRange: '时间范围', ranges: { '15m': '最近 15 分钟', '1h': '最近 1 小时', '6h': '最近 6 小时', '24h': '最近 24 小时' }, allActions: '全部动作', search: '搜索', moreFilters: '更多筛选', moreFiltersActive: '更多筛选（{count} 项已选）', monitorSearchPlaceholder: '请求 ID、原因、模型或账号', reason: '原因', requestContext: '请求上下文', time: '时间', requestID: '请求 ID', details: '详情', monitorDetail: '重试事件详情', totalEvents: '{count} 条事件', noMonitorEvents: '暂无重试过滤记录', noMonitorEventsHint: '运行时记录重试决策后，命中事件会显示在这里。', monitorLoadFailed: '重试监控记录加载失败。', monitorDetailFailed: '事件详情加载失败。', matchedCount: '命中次数', retryActions: '同账号重试', switchActions: '账号切换', terminateActions: '终止请求', recentErrors: '最近错误',
   }
 }

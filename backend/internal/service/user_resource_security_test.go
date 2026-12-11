@@ -442,7 +442,7 @@ func TestBulkAssignSubscriptionCollectsEmailLookupErrors(t *testing.T) {
 	mock.ExpectQuery(`(?s)SELECT EXISTS.*FROM groups`).
 		WithArgs(int64(100), int64(10)).
 		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(true))
-	mock.ExpectQuery(`SELECT id FROM users WHERE email = \$1`).
+	mock.ExpectQuery(`SELECT id FROM users WHERE LOWER\(email\) = LOWER\(\$1\) AND status = 'active' AND deleted_at IS NULL`).
 		WithArgs("missing@example.com").
 		WillReturnError(sql.ErrNoRows)
 
@@ -458,8 +458,41 @@ func TestBulkAssignSubscriptionCollectsEmailLookupErrors(t *testing.T) {
 	if result.FailedCount != 1 || result.SuccessCount != 0 || len(result.Errors) != 1 || len(result.Items) != 0 {
 		t.Fatalf("unexpected bulk result: %#v", result)
 	}
+	if strings.Contains(result.Errors[0], "missing@example.com") {
+		t.Fatalf("expected error email to be masked, got %q", result.Errors[0])
+	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("unmet sql expectations: %v", err)
+	}
+}
+
+func TestAssignSubscriptionRejectsDirectUserIDProbingAndMasksPeerIdentity(t *testing.T) {
+	svc := NewUserResourceService(nil, nil, nil, nil)
+	if _, err := svc.AssignSubscription(context.Background(), 10, UserSubscriptionAssignInput{
+		UserID:       2,
+		GroupID:      100,
+		ValidityDays: 30,
+	}); err == nil {
+		t.Fatal("expected AssignSubscription with user_id to be rejected before DB access")
+	}
+	if _, err := svc.BulkAssignSubscription(context.Background(), 10, UserSubscriptionBulkAssignInput{
+		UserIDs:      []int64{1, 2, 3},
+		GroupID:      100,
+		ValidityDays: 30,
+	}); err == nil {
+		t.Fatal("expected BulkAssignSubscription with user_ids to be rejected before DB access")
+	}
+
+	items := []map[string]any{
+		{"user_id": int64(10), "user_email": "owner@example.com", "username": "ownerName"},
+		{"user_id": int64(25), "user_email": "alice@example.com", "username": "aliceSecret"},
+	}
+	redactPeerIdentityInMaps(items, 10, "user_id", "user_email", "username")
+	if items[0]["user_email"] != "owner@example.com" || items[0]["username"] != "ownerName" {
+		t.Fatalf("owner identity should remain unmasked: %#v", items[0])
+	}
+	if items[1]["user_email"] != "al***@example.com" || items[1]["username"] != "a***" {
+		t.Fatalf("peer identity was not masked properly: %#v", items[1])
 	}
 }
 
@@ -850,7 +883,11 @@ func TestPrivateStandardGroupsRequireOwnership(t *testing.T) {
 }
 
 func TestUserResourceBulkAssignmentHasHardLimit(t *testing.T) {
-	input := UserSubscriptionBulkAssignInput{UserIDs: make([]int64, userResourceBatchMaxItems+1)}
+	emails := make([]string, userResourceBulkAssignMaxEmails+1)
+	for i := range emails {
+		emails[i] = fmt.Sprintf("u%d@example.com", i)
+	}
+	input := UserSubscriptionBulkAssignInput{Emails: emails}
 	svc := NewUserResourceService(nil, nil, nil, nil)
 	if _, err := svc.BulkAssignSubscription(context.Background(), 10, input); err == nil {
 		t.Fatal("expected oversized bulk assignment to be rejected before database access")

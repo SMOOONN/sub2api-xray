@@ -166,7 +166,17 @@ func (r *redeemCodeRepository) List(ctx context.Context, params pagination.Pagin
 }
 
 func (r *redeemCodeRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, codeType, status, search string) ([]service.RedeemCode, *pagination.PaginationResult, error) {
+	return r.ListWithOwnerScope(ctx, params, codeType, status, search, "")
+}
+
+func (r *redeemCodeRepository) ListWithOwnerScope(ctx context.Context, params pagination.PaginationParams, codeType, status, search, ownerScope string) ([]service.RedeemCode, *pagination.PaginationResult, error) {
 	q := r.client.RedeemCode.Query()
+	switch ownerScope {
+	case service.ResourceOwnerScopeSystem:
+		q = q.Where(redeemcode.OwnerUserIDIsNil())
+	case service.ResourceOwnerScopeUser:
+		q = q.Where(redeemcode.OwnerUserIDNotNil())
+	}
 
 	if codeType != "" {
 		q = q.Where(redeemcode.TypeEQ(codeType))

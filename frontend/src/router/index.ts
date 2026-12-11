@@ -331,7 +331,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的分组',
+      requiresUserResources: true,
+      title: 'Private Groups',
+      titleKey: 'myResources.pages.groups.title',
+      descriptionKey: 'myResources.pages.groups.subtitle',
       resource: 'groups'
     }
   },
@@ -342,7 +345,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的账号',
+      requiresUserResources: true,
+      title: 'Private Accounts',
+      titleKey: 'myResources.pages.accounts.title',
+      descriptionKey: 'myResources.pages.accounts.subtitle',
       resource: 'accounts'
     }
   },
@@ -353,7 +359,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的代理',
+      requiresUserResources: true,
+      title: 'Private Proxies',
+      titleKey: 'myResources.pages.proxies.title',
+      descriptionKey: 'myResources.pages.proxies.subtitle',
       resource: 'proxies'
     }
   },
@@ -364,7 +373,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '分配订阅',
+      requiresUserResources: true,
+      title: 'Quota Grants',
+      titleKey: 'myResources.pages.assignedSubscriptions.title',
+      descriptionKey: 'myResources.pages.assignedSubscriptions.subtitle',
       resource: 'assigned-subscriptions'
     }
   },
@@ -375,7 +387,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的兑换码',
+      requiresUserResources: true,
+      title: 'Custom Redeem Codes',
+      titleKey: 'myResources.pages.redeemCodes.title',
+      descriptionKey: 'myResources.pages.redeemCodes.subtitle',
       resource: 'redeem-codes'
     }
   },
@@ -386,7 +401,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的账号使用记录',
+      requiresUserResources: true,
+      title: 'Pool Call Logs',
+      titleKey: 'myResources.pages.accountLogs.title',
+      descriptionKey: 'myResources.pages.accountLogs.subtitle',
       resource: 'account-logs'
     }
   },
@@ -397,7 +415,10 @@ const routes: RouteRecordRaw[] = [
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: '我的上游错误',
+      requiresUserResources: true,
+      title: 'Upstream Errors',
+      titleKey: 'myResources.pages.upstreamErrors.title',
+      descriptionKey: 'myResources.pages.upstreamErrors.subtitle',
       resource: 'upstream-errors'
     }
   },
@@ -701,13 +722,27 @@ const routes: RouteRecordRaw[] = [
     path: '/admin/retry-filter',
     name: 'AdminRetryFilter',
     component: () => import('@/views/admin/RetryFilterView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, requiresRetryFilter: true, title: 'Retry Filter', titleKey: 'admin.retryFilter.title' }
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      requiresRetryFilter: true,
+      title: 'Retry Filter',
+      titleKey: 'admin.retryFilter.manageTitle',
+      descriptionKey: 'admin.retryFilter.manageDescription'
+    }
   },
   {
     path: '/admin/retry-filter/monitor',
     name: 'AdminRetryFilterMonitor',
     component: () => import('@/views/admin/RetryFilterMonitorView.vue'),
-    meta: { requiresAuth: true, requiresAdmin: true, requiresRetryFilter: true, title: 'Retry Filter Monitor', titleKey: 'admin.retryFilter.monitorTitle' }
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      requiresRetryFilter: true,
+      title: 'Retry Filter Monitor',
+      titleKey: 'admin.retryFilter.monitorTitle',
+      descriptionKey: 'admin.retryFilter.monitorDescription'
+    }
   },
   {
     path: '/admin/risk-control',
@@ -1020,7 +1055,7 @@ router.beforeEach(async (to, _from, next) => {
   // 公共设置可能尚未加载（App.vue 的 onMounted 异步拉取晚于首次导航，且纯静态部署
   // 无 __APP_CONFIG__ 注入）。此时 cachedPublicSettings 为空会把 payment/risk_control
   // 误判为“未启用”而错误拦截，故这里先确保设置加载完成。
-  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresRetryFilter || to.meta.requiresSubscription) && !appStore.publicSettingsLoaded) {
+  if ((to.meta.requiresPayment || to.meta.requiresRiskControl || to.meta.requiresRetryFilter || to.meta.requiresUserResources || to.meta.requiresSubscription) && !appStore.publicSettingsLoaded) {
     try {
       await appStore.fetchPublicSettings()
     } catch (error) {
@@ -1050,6 +1085,15 @@ router.beforeEach(async (to, _from, next) => {
 
   if (to.meta.requiresRetryFilter && appStore.publicSettingsLoaded && appStore.cachedPublicSettings?.retry_filter_enabled === false) {
     next(authStore.isAdmin ? '/admin/settings' : '/dashboard')
+    return
+  }
+
+  if (
+    to.meta.requiresUserResources &&
+    appStore.publicSettingsLoaded &&
+    appStore.cachedPublicSettings?.enable_user_resources === false
+  ) {
+    next(authStore.isAdmin ? '/admin/dashboard' : '/dashboard')
     return
   }
 

@@ -6,6 +6,7 @@ import zh from '../locales/zh'
 describe('user resource navigation locales', () => {
   it('defines nav labels for every user-resource menu item in zh and en', () => {
     const expected = [
+      'myResourcePool',
       'myGroups',
       'myAccounts',
       'myProxies',

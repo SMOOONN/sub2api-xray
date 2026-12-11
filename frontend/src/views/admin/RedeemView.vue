@@ -5,12 +5,10 @@
         <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Filters -->
           <div class="flex-1 sm:max-w-64">
-            <input
+            <ClearableSearchInput
               v-model="searchQuery"
-              type="text"
               :placeholder="t('admin.redeem.searchCodes')"
-              class="input"
-              @input="handleSearch"
+              @search="handleSearchImmediate"
             />
           </div>
           <Select
@@ -23,6 +21,12 @@
             v-model="filters.status"
             :options="filterStatusOptions"
             class="w-36"
+            @change="loadCodes"
+          />
+          <Select
+            v-model="filters.owner_scope"
+            :options="ownerScopeOptions"
+            class="w-40"
             @change="loadCodes"
           />
 
@@ -646,6 +650,7 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ClearableSearchInput from '@/components/common/ClearableSearchInput.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
@@ -772,6 +777,12 @@ const filterStatusOptions = computed(() => [
   { value: 'disabled', label: t('admin.redeem.status.disabled') }
 ])
 
+const ownerScopeOptions = computed(() => [
+  { value: '', label: t('admin.redeem.allResourceOwners') },
+  { value: 'system', label: t('admin.redeem.systemResources') },
+  { value: 'user', label: t('admin.redeem.userResources') }
+])
+
 const batchStatusOptions = computed(() => [
   { value: 'unused', label: t('admin.redeem.status.unused') },
   { value: 'disabled', label: t('admin.redeem.status.disabled') }
@@ -789,7 +800,8 @@ const batchUpdating = ref(false)
 const searchQuery = ref('')
 const filters = reactive({
   type: '',
-  status: ''
+  status: '',
+  owner_scope: ''
 })
 const pagination = reactive({
   page: 1,
@@ -870,6 +882,7 @@ watch(
 const buildRedeemQueryFilters = () => ({
   type: (filters.type || undefined) as RedeemCodeType | undefined,
   status: (filters.status || undefined) as 'used' | 'expired' | 'unused' | 'disabled' | undefined,
+  owner_scope: (filters.owner_scope as 'system' | 'user') || undefined,
   search: searchQuery.value || undefined,
   sort_by: sortState.sort_by,
   sort_order: sortState.sort_order
@@ -915,13 +928,9 @@ const loadCodes = async () => {
   }
 }
 
-let searchTimeout: ReturnType<typeof setTimeout>
-const handleSearch = () => {
-  clearTimeout(searchTimeout)
-  searchTimeout = setTimeout(() => {
-    pagination.page = 1
-    loadCodes()
-  }, 300)
+const handleSearchImmediate = () => {
+  pagination.page = 1
+  loadCodes()
 }
 
 const handlePageChange = (page: number) => {
@@ -1201,7 +1210,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  clearTimeout(searchTimeout)
   abortController?.abort()
 })
 </script>

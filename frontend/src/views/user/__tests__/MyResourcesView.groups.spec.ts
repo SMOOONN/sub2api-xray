@@ -62,6 +62,10 @@ async function mountGroups(group = buildGroup()) {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /></div>' },
+        BaseDialog: {
+          props: ['show', 'title'],
+          template: '<div v-if="show" class="fixed"><slot /><slot name="footer" /></div>',
+        },
         DataTable: TableStub,
         Select: SelectStub,
         GroupI18nField: false,

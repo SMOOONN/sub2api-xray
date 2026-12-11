@@ -31,16 +31,14 @@ export interface ResourceListParams {
 }
 
 export interface AssignSubscriptionPayload {
-  user_id?: number
-  email?: string
+  email: string
   group_id: number
   validity_days?: number
   notes?: string
 }
 
 export interface BulkAssignSubscriptionPayload {
-  user_ids?: number[]
-  emails?: string[]
+  emails: string[]
   group_id: number
   validity_days?: number
   notes?: string

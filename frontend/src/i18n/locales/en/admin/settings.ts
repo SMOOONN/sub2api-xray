@@ -14,6 +14,12 @@ export default {
         payment: 'Payment',
       },
       features: {
+        userResources: {
+          title: 'User Resource Workbench',
+          description: 'Allow users and admins to manage private groups, accounts, proxies, quota grants, and custom redeem codes.',
+          enabled: 'Enable User Resources',
+          enabledHint: 'Disabled by default on upgrades; guards /my/* routes when turned off.'
+        },
         channelMonitor: {
           title: 'Channel Monitor',
           description: 'Choose either V1 active probes or V2 passive usage monitoring. When disabled, both background jobs stop and the user entry is hidden.',

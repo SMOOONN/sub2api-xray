@@ -141,6 +141,7 @@ export default {
     creator: 'Creator #{id}',
     unsubscribe: 'Unsubscribe',
     poolHealth: 'Pool health',
+    poolHealthTooltip: 'Pool status: {available} available · {rateLimited} rate-limited · {total} total accounts',
     unsubscribeConfirm: 'Unsubscribe from this subscription? The current API key will no longer be able to use this subscription group.',
     unsubscribeSuccess: 'Unsubscribed',
     unsubscribeFailed: 'Failed to unsubscribe'

@@ -663,6 +663,8 @@ type ProxySourceSyncAllResult struct {
 	Items                []ProxySourceSyncAllItem `json:"items"`
 }
 
+const userResourceBulkAssignMaxEmails = 20
+
 type UserSubscriptionAssignInput struct {
 	UserID       int64  `json:"user_id"`
 	Email        string `json:"email"`
@@ -1143,6 +1145,10 @@ func (s *UserResourceService) GetGroupUserOverrides(ctx context.Context, ownerID
 	result := make([]UserGroupRateEntry, 0, len(entries))
 	for _, entry := range entries {
 		if _, ok := allowed[entry.UserID]; ok {
+			if entry.UserID != ownerID {
+				entry.UserEmail = maskPeerEmail(entry.UserEmail)
+				entry.UserName = maskPeerUsername(entry.UserName)
+			}
 			result = append(result, entry)
 		}
 	}
@@ -3645,6 +3651,7 @@ LIMIT `+limitArg+` OFFSET `+offsetArg, args...)
 	if err != nil {
 		return nil, err
 	}
+	redactPeerIdentityInMaps(items, ownerID, "used_by", "used_by_email", "used_by_username")
 	return paged(items, total, page, pageSize), nil
 }
 
@@ -3677,6 +3684,7 @@ LIMIT $3 OFFSET $4`, redeemCodeID, ownerID, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, err
 	}
+	redactPeerIdentityInMaps(items, ownerID, "user_id", "user_email", "username")
 	if total == 0 {
 		var exists bool
 		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM redeem_codes WHERE id = $1 AND owner_user_id = $2)", redeemCodeID, ownerID).Scan(&exists); err != nil {
@@ -3869,7 +3877,12 @@ ORDER BY r.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
-	return scanRowsToMaps(rows)
+	items, err := scanRowsToMaps(rows)
+	if err != nil {
+		return nil, err
+	}
+	redactPeerIdentityInMaps(items, ownerID, "used_by", "used_by_email", "")
+	return items, nil
 }
 
 func (s *UserResourceService) BatchUpdateRedeemCodes(ctx context.Context, ownerID int64, ids []int64, fields map[string]any) (map[string]any, error) {
@@ -4008,6 +4021,7 @@ LIMIT `+limitArg+` OFFSET `+offsetArg, args...)
 	if err != nil {
 		return nil, err
 	}
+	redactPeerIdentityInMaps(items, ownerID, "user_id", "user_email", "username")
 	return paged(items, total, page, pageSize), nil
 }
 
@@ -4015,18 +4029,18 @@ func (s *UserResourceService) AssignSubscription(ctx context.Context, ownerID in
 	if err := validateUserResourceNotes(input.Notes); err != nil {
 		return nil, err
 	}
-	userID := input.UserID
-	var err error
-	if userID <= 0 && input.Email != "" {
-		userID, err = s.lookupUserIDByEmail(ctx, input.Email)
-		if err != nil {
-			return nil, err
-		}
+	if input.UserID > 0 {
+		return nil, infraerrors.BadRequest("ASSIGN_USER_ID_FORBIDDEN", "assigning by user_id is disabled; provide exact email instead")
 	}
-	if userID <= 0 {
-		return nil, infraerrors.BadRequest("ASSIGN_USER_REQUIRED", "user_id or email is required")
+	email := strings.TrimSpace(input.Email)
+	if email == "" {
+		return nil, infraerrors.BadRequest("ASSIGN_EMAIL_REQUIRED", "email is required")
 	}
 	if err := s.validateOwnedSubscriptionGroup(ctx, ownerID, input.GroupID); err != nil {
+		return nil, err
+	}
+	userID, err := s.lookupUserIDByEmail(ctx, email)
+	if err != nil {
 		return nil, err
 	}
 	sub, err := s.assignOrExtendSubscription(ctx, ownerID, userID, input.GroupID, input.ValidityDays, input.Notes, "manual", nil)
@@ -4037,8 +4051,11 @@ func (s *UserResourceService) AssignSubscription(ctx context.Context, ownerID in
 }
 
 func (s *UserResourceService) BulkAssignSubscription(ctx context.Context, ownerID int64, input UserSubscriptionBulkAssignInput) (*UserSubscriptionBulkAssignResult, error) {
-	if len(input.UserIDs)+len(input.Emails) > userResourceBatchMaxItems {
-		return nil, infraerrors.BadRequest("USER_RESOURCE_BATCH_TOO_LARGE", "bulk assignment cannot exceed 1000 users")
+	if len(input.UserIDs) > 0 {
+		return nil, infraerrors.BadRequest("ASSIGN_USER_ID_FORBIDDEN", "bulk assigning by user_ids is disabled; provide exact emails instead")
+	}
+	if len(input.Emails) > userResourceBulkAssignMaxEmails {
+		return nil, infraerrors.BadRequest("USER_RESOURCE_BATCH_TOO_LARGE", "bulk assignment cannot exceed 20 emails per request")
 	}
 	if err := validateUserResourceNotes(input.Notes); err != nil {
 		return nil, err
@@ -4047,26 +4064,27 @@ func (s *UserResourceService) BulkAssignSubscription(ctx context.Context, ownerI
 		return nil, err
 	}
 	result := &UserSubscriptionBulkAssignResult{Items: []map[string]any{}, Errors: []string{}}
-	userIDs := append([]int64{}, input.UserIDs...)
+	seenEmails := make(map[string]struct{}, len(input.Emails))
 	for _, email := range input.Emails {
 		email = strings.TrimSpace(email)
 		if email == "" {
 			continue
 		}
+		key := strings.ToLower(email)
+		if _, dup := seenEmails[key]; dup {
+			continue
+		}
+		seenEmails[key] = struct{}{}
 		uid, err := s.lookupUserIDByEmail(ctx, email)
 		if err != nil {
 			result.FailedCount++
-			result.Errors = append(result.Errors, fmt.Sprintf("email %s: %v", email, err))
+			result.Errors = append(result.Errors, fmt.Sprintf("email %s: recipient unavailable", maskPeerEmail(email)))
 			continue
 		}
-		userIDs = append(userIDs, uid)
-	}
-	userIDs = uniquePositiveInt64s(userIDs)
-	for _, uid := range userIDs {
 		item, err := s.assignOrExtendSubscription(ctx, ownerID, uid, input.GroupID, input.ValidityDays, input.Notes, "manual", nil)
 		if err != nil {
 			result.FailedCount++
-			result.Errors = append(result.Errors, fmt.Sprintf("user %d: %v", uid, err))
+			result.Errors = append(result.Errors, fmt.Sprintf("email %s: %v", maskPeerEmail(email), err))
 			continue
 		}
 		result.SuccessCount++
@@ -4844,9 +4862,9 @@ INSERT INTO user_subscriptions (
 
 func (s *UserResourceService) lookupUserIDByEmail(ctx context.Context, email string) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL LIMIT 1", strings.TrimSpace(email)).Scan(&id)
+	err := s.db.QueryRowContext(ctx, "SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND status = 'active' AND deleted_at IS NULL LIMIT 1", strings.TrimSpace(email)).Scan(&id)
 	if err == sql.ErrNoRows {
-		return 0, infraerrors.NotFound("USER_NOT_FOUND", "user not found")
+		return 0, infraerrors.BadRequest("ASSIGN_RECIPIENT_UNAVAILABLE", "recipient email cannot receive subscription grants")
 	}
 	return id, err
 }
@@ -4898,7 +4916,59 @@ LIMIT 1`, args...)
 	if len(items) == 0 {
 		return nil, ErrUserResourceNotFound
 	}
+	redactPeerIdentityInMaps(items, ownerID, "user_id", "user_email", "username")
 	return items[0], nil
+}
+
+func maskPeerEmail(raw string) string {
+	email := strings.TrimSpace(raw)
+	if email == "" {
+		return ""
+	}
+	at := strings.IndexByte(email, '@')
+	if at <= 0 || at == len(email)-1 {
+		return maskPeerUsername(email)
+	}
+	local := []rune(email[:at])
+	domain := email[at+1:]
+	if len(local) <= 1 {
+		return string(local) + "***@" + domain
+	}
+	if len(local) == 2 {
+		return string(local[:1]) + "***@" + domain
+	}
+	return string(local[:2]) + "***@" + domain
+}
+
+func maskPeerUsername(raw string) string {
+	name := strings.TrimSpace(raw)
+	if name == "" {
+		return ""
+	}
+	runes := []rune(name)
+	if len(runes) <= 1 {
+		return string(runes) + "***"
+	}
+	return string(runes[:1]) + "***"
+}
+
+func redactPeerIdentityInMaps(items []map[string]any, ownerID int64, idKey, emailKey, nameKey string) {
+	for _, item := range items {
+		uid := urToInt64(item[idKey])
+		if uid <= 0 || uid == ownerID {
+			continue
+		}
+		if emailKey != "" {
+			if raw, ok := item[emailKey].(string); ok && raw != "" {
+				item[emailKey] = maskPeerEmail(raw)
+			}
+		}
+		if nameKey != "" {
+			if raw, ok := item[nameKey].(string); ok && raw != "" {
+				item[nameKey] = maskPeerUsername(raw)
+			}
+		}
+	}
 }
 
 func (s *UserResourceService) getAssignedSubscriptionByUserGroup(ctx context.Context, ownerID, userID, groupID int64) (map[string]any, error) {

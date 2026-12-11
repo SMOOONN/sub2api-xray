@@ -9,7 +9,7 @@ const createAccountSource = readFileSync(resolve(process.cwd(), 'src/components/
 const editAccountSource = readFileSync(resolve(process.cwd(), 'src/components/account/EditAccountModal.vue'), 'utf8')
 
 describe('admin proxy modern mode support', () => {
-  it('keeps official create tabs and uses the same four add methods as My Proxies', () => {
+  it('uses streamlined two-tab creation with two manual single modes and a subscription-sources redirect', () => {
     expect(source).toContain('data-test="admin-proxy-create-mode-standard"')
     expect(source).toContain('data-test="admin-proxy-create-mode-batch"')
     expect(source).toContain('data-test="admin-proxy-input-mode-selector"')
@@ -17,12 +17,10 @@ describe('admin proxy modern mode support', () => {
     expect(source).toContain(':options="inputModeOptions"')
     expect(source).toContain("{ value: 'direct', label:")
     expect(source).toContain("{ value: 'xray', label:")
-    expect(source).toContain("{ value: 'source', label:")
-    expect(source).toContain("{ value: 'config', label:")
     expect(source).toContain("t('myResources.proxyEditor.standardProxy')")
     expect(source).toContain("t('myResources.proxyEditor.xrayShare')")
-    expect(source).toContain("t('myResources.proxyEditor.providerSubscription')")
-    expect(source).toContain("t('myResources.proxyEditor.nodeConfig')")
+    expect(source).toContain('data-test="admin-proxy-jump-sources"')
+    expect(source).toContain('v-if="editForm.kind !== \'xray\'"')
     expect(source).not.toContain(':options="createModeOptions"')
     expect(source).not.toContain('data-test="admin-proxy-mode-direct"')
   })
@@ -56,7 +54,7 @@ describe('admin proxy modern mode support', () => {
 
   it('routes imports and subscription sources through admin-only APIs', () => {
     expect(source).toContain('adminAPI.proxies.importNodes({')
-    expect(source).toContain('adminAPI.proxies.sources.create({')
+    expect(source).toContain('adminAPI.proxies.sources.create(payload)')
     expect(source).toContain('adminAPI.proxies.sources.sync(source.id)')
     expect(source).not.toContain('/my/')
     expect(apiSource).toContain("'/admin/proxies/import'")
@@ -82,7 +80,7 @@ describe('admin proxy modern mode support', () => {
     expect(source).toContain('adminAPI.proxies.sources.update(editingProxySourceId.value, payload)')
     expect(source).toContain('adminAPI.proxies.sources.delete(source.id)')
     expect(source).toContain('adminAPI.proxies.sources.sync(source.id)')
-    expect(source).toContain("t('admin.proxies.sourceCreatedSyncFailed')")
+    expect(source).toContain("t('admin.proxies.sourceSaved')")
   })
 
   it('mirrors the My Proxies source-management controls for administrators', () => {

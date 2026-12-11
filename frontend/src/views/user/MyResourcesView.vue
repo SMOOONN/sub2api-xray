@@ -5,13 +5,10 @@
         <div :class="resource === 'proxies' ? 'flex flex-wrap items-center gap-3' : 'flex flex-col justify-between gap-4 lg:flex-row lg:items-start'">
           <div :class="resource === 'proxies' ? 'contents' : 'flex flex-1 flex-wrap items-center gap-3'">
             <div :class="['relative w-full', resource === 'proxies' ? 'sm:w-64' : 'sm:w-64']">
-              <Icon name="search" size="md" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
-              <input
+              <ClearableSearchInput
                 v-model="filters.search"
-                type="text"
-                class="input pl-10"
                 :placeholder="searchPlaceholder"
-                @input="handleAlignedSearch"
+                @search="applyAlignedFilters"
               />
             </div>
             <Select
@@ -56,11 +53,28 @@
               @change="applyAlignedFilters"
             />
             <template v-if="resource === 'account-logs' || resource === 'upstream-errors'">
-              <input v-model.trim="filters.user_id" type="number" min="1" class="input w-full sm:w-32" :placeholder="mr('filters.myUserId')" @keyup.enter="applyAlignedFilters" />
-              <input v-model.trim="filters.api_key_id" type="number" min="1" class="input w-full sm:w-32" :placeholder="mr('filters.apiKeyId')" @keyup.enter="applyAlignedFilters" />
-              <input v-model.trim="filters.account_id" type="number" min="1" class="input w-full sm:w-32" :placeholder="mr('filters.accountId')" @keyup.enter="applyAlignedFilters" />
-              <input v-model="filters.start_date" type="date" class="input w-full sm:w-40" @change="applyAlignedFilters" />
-              <input v-model="filters.end_date" type="date" class="input w-full sm:w-40" @change="applyAlignedFilters" />
+              <Select
+                v-model="filters.account_id"
+                class="w-full sm:w-48"
+                :options="logAccountSelectOptions"
+                searchable
+                @change="applyAlignedFilters"
+              />
+              <Select
+                v-if="resource === 'account-logs'"
+                v-model="filters.api_key_id"
+                class="w-full sm:w-44"
+                :options="logApiKeySelectOptions"
+                searchable
+                @change="applyAlignedFilters"
+              />
+              <DateRangePicker
+                :start-date="filters.start_date"
+                :end-date="filters.end_date"
+                @update:start-date="filters.start_date = $event"
+                @update:end-date="filters.end_date = $event"
+                @change="applyAlignedFilters"
+              />
             </template>
             <button v-if="hasActiveFilters" type="button" class="btn btn-secondary" :title="mr('actions.clearFilters')" @click="clearFilters">
               <Icon name="x" size="sm" />
@@ -151,14 +165,14 @@
               </div>
             </div>
             <button
-              v-if="resource === 'proxies'"
+              v-if="resource === 'proxies' && selectedIds.length > 0"
               class="btn btn-danger"
-              :disabled="selectedIds.length === 0 || loading"
+              :disabled="loading"
               :title="t('admin.proxies.batchDeleteAction')"
               @click="batchDeleteProxies"
             >
               <Icon name="trash" size="md" class="mr-2" />
-              {{ t('admin.proxies.batchDeleteAction') }}
+              {{ t('admin.proxies.batchDeleteAction') }} ({{ selectedIds.length }})
             </button>
             <button v-if="resource === 'proxies'" class="btn btn-secondary" :title="mr('actions.importNodes')" :aria-label="mr('actions.importNodes')" @click="openProxyImport">
               {{ t('admin.proxies.dataImport') }}
@@ -168,9 +182,6 @@
             </button>
             <button v-if="resource === 'assigned-subscriptions'" class="btn btn-secondary" @click="openBulkAssign">
               {{ mr('actions.bulkAssign') }}
-            </button>
-            <button v-if="resource === 'redeem-codes'" class="btn btn-secondary" @click="loadRedeemStats">
-              {{ mr('actions.stats') }}
             </button>
             <button v-if="resource === 'redeem-codes'" class="btn btn-secondary" @click="exportRedeemCodes">
               <Icon name="download" size="sm" />
@@ -199,17 +210,17 @@
 
       <template #table>
         <div :class="resource === 'proxies' ? 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col space-y-4'">
-          <div v-if="resource === 'redeem-codes' && redeemStats" class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.total') }}</div><div class="mt-1 text-xl font-semibold">{{ redeemStats.total_codes || 0 }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.active') }}</div><div class="mt-1 text-xl font-semibold text-emerald-600">{{ redeemStats.active_codes || 0 }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.used') }}</div><div class="mt-1 text-xl font-semibold text-primary-600">{{ redeemStats.used_codes || 0 }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.expired') }}</div><div class="mt-1 text-xl font-semibold text-red-600">{{ redeemStats.expired_codes || 0 }}</div></div>
+          <div v-if="resource === 'redeem-codes'" class="grid gap-3 px-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.total') }}</div><div class="mt-1 text-xl font-semibold">{{ redeemStats?.total_codes ?? page.total ?? 0 }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.active') }}</div><div class="mt-1 text-xl font-semibold text-emerald-600">{{ redeemStats?.active_codes ?? 0 }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.used') }}</div><div class="mt-1 text-xl font-semibold text-primary-600">{{ redeemStats?.used_codes ?? 0 }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.expired') }}</div><div class="mt-1 text-xl font-semibold text-red-600">{{ redeemStats?.expired_codes ?? 0 }}</div></div>
           </div>
-          <div v-if="resource === 'account-logs' && accountUsageStats" class="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.requests') }}</div><div class="mt-1 text-xl font-semibold">{{ accountUsageStats.requests || 0 }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.tokens') }}</div><div class="mt-1 text-xl font-semibold text-primary-600">{{ Number(accountUsageStats.input_tokens || 0) + Number(accountUsageStats.output_tokens || 0) }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.actualCost') }}</div><div class="mt-1 text-xl font-semibold text-emerald-600">${{ Number(accountUsageStats.actual_cost || 0).toFixed(4) }}</div></div>
-            <div class="rounded-md border border-gray-200 p-3 dark:border-dark-700"><div class="text-xs text-gray-500">{{ mr('stats.averageLatency') }}</div><div class="mt-1 text-xl font-semibold">{{ Number(accountUsageStats.average_duration_ms || 0).toFixed(0) }} ms</div></div>
+          <div v-if="resource === 'account-logs' && accountUsageStats" class="grid gap-3 px-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.requests') }}</div><div class="mt-1 text-xl font-semibold">{{ accountUsageStats.requests || 0 }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.tokens') }}</div><div class="mt-1 text-xl font-semibold text-primary-600">{{ Number(accountUsageStats.input_tokens || 0) + Number(accountUsageStats.output_tokens || 0) }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.actualCost') }}</div><div class="mt-1 text-xl font-semibold text-emerald-600">${{ Number(accountUsageStats.actual_cost || 0).toFixed(4) }}</div></div>
+            <div class="rounded-2xl border border-gray-100 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-900/40"><div class="text-xs text-gray-500">{{ mr('stats.averageLatency') }}</div><div class="mt-1 text-xl font-semibold">{{ Number(accountUsageStats.average_duration_ms || 0).toFixed(0) }} ms</div></div>
           </div>
           <DataTable
             :columns="alignedColumns"
@@ -345,27 +356,27 @@
           <template #cell-message="{ value }"><span class="block max-w-80 break-words text-sm" :title="String(value || '')">{{ value || '-' }}</span></template>
 
           <template #cell-actions="{ row }">
-            <div class="flex items-center gap-1">
-              <button v-if="resource === 'groups'" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700" @click="openEdit(row)">
-                <Icon name="edit" size="sm" /><span class="text-xs">{{ mr('actions.edit') }}</span>
+            <div class="flex items-center gap-1.5 whitespace-nowrap">
+              <button v-if="resource === 'groups'" class="btn btn-xs btn-secondary inline-flex items-center gap-1" @click="openEdit(row)">
+                <Icon name="edit" size="xs" /><span>{{ mr('actions.edit') }}</span>
               </button>
-              <button v-if="resource === 'groups'" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-purple-600 dark:hover:bg-dark-700" @click="openGroupOverrides(row)">
-                <Icon name="dollar" size="sm" /><span class="text-xs">{{ mr('actions.userRates') }}</span>
+              <button v-if="resource === 'groups'" class="btn btn-xs btn-secondary inline-flex items-center gap-1" @click="openGroupOverrides(row)">
+                <Icon name="dollar" size="xs" /><span>{{ mr('actions.userRates') }}</span>
               </button>
-              <button v-if="resource === 'groups'" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20" @click="deleteItem(row)">
-                <Icon name="trash" size="sm" /><span class="text-xs">{{ mr('actions.delete') }}</span>
+              <button v-if="resource === 'groups'" class="btn btn-xs btn-danger inline-flex items-center gap-1" @click="deleteItem(row)">
+                <Icon name="trash" size="xs" /><span>{{ mr('actions.delete') }}</span>
               </button>
-              <button v-if="resource === 'proxies'" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-emerald-900/20" :disabled="testingProxyIds.has(Number(row.id))" @click="testProxy(row)">
-                <Icon name="checkCircle" size="sm" :class="testingProxyIds.has(Number(row.id)) ? 'animate-pulse' : ''" /><span class="text-xs">{{ mr('actions.testConnection') }}</span>
+              <button v-if="resource === 'proxies'" class="btn btn-xs btn-secondary inline-flex items-center gap-1" :disabled="testingProxyIds.has(Number(row.id))" @click="testProxy(row)">
+                <Icon name="checkCircle" size="xs" :class="testingProxyIds.has(Number(row.id)) ? 'animate-pulse' : ''" /><span>{{ mr('actions.testConnection') }}</span>
               </button>
-              <button v-if="resource === 'proxies'" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-blue-900/20" :disabled="qualityCheckingProxyIds.has(Number(row.id))" @click="qualityCheckProxy(row)">
-                <Icon name="shield" size="sm" :class="qualityCheckingProxyIds.has(Number(row.id)) ? 'animate-pulse' : ''" /><span class="text-xs">{{ mr('actions.quality') }}</span>
+              <button v-if="resource === 'proxies'" class="btn btn-xs btn-secondary inline-flex items-center gap-1" :disabled="qualityCheckingProxyIds.has(Number(row.id))" @click="qualityCheckProxy(row)">
+                <Icon name="shield" size="xs" :class="qualityCheckingProxyIds.has(Number(row.id)) ? 'animate-pulse' : ''" /><span>{{ mr('actions.quality') }}</span>
               </button>
-              <button v-if="resource === 'proxies' && canMutateItem(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700" @click="openEdit(row)">
-                <Icon name="edit" size="sm" /><span class="text-xs">{{ mr('actions.edit') }}</span>
+              <button v-if="resource === 'proxies' && canMutateItem(row)" class="btn btn-xs btn-secondary inline-flex items-center gap-1" @click="openEdit(row)">
+                <Icon name="edit" size="xs" /><span>{{ mr('actions.edit') }}</span>
               </button>
-              <button v-if="resource === 'proxies' && canMutateItem(row)" class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20" @click="deleteItem(row)">
-                <Icon name="trash" size="sm" /><span class="text-xs">{{ mr('actions.delete') }}</span>
+              <button v-if="resource === 'proxies' && canMutateItem(row)" class="btn btn-xs btn-danger inline-flex items-center gap-1" @click="deleteItem(row)">
+                <Icon name="trash" size="xs" /><span>{{ mr('actions.delete') }}</span>
               </button>
               <button v-if="resource === 'assigned-subscriptions'" class="btn btn-xs btn-secondary" @click="openExtendAssigned(row)">{{ mr('actions.extend') }}</button>
               <button v-if="resource === 'assigned-subscriptions'" class="btn btn-xs btn-secondary" @click="resetAssignedUsage(row)">{{ mr('actions.resetUsage') }}</button>
@@ -399,20 +410,17 @@
     </TablePageLayout>
 
 
-    <div v-if="recordDetailOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <div class="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ recordDetailTitle }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="recordDetailOpen = false">{{ mr('actions.close') }}</button>
+    <BaseDialog :show="recordDetailOpen" :title="recordDetailTitle" width="wide" @close="recordDetailOpen = false">
+      <dl class="divide-y divide-gray-100 dark:divide-dark-700">
+        <div v-for="field in recordDetailFields" :key="field.key" class="grid gap-1 py-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4">
+          <dt class="text-xs font-medium uppercase text-gray-500 dark:text-dark-300">{{ field.label }}</dt>
+          <dd class="min-w-0 whitespace-pre-wrap break-words text-sm text-gray-900 dark:text-white">{{ field.value }}</dd>
         </div>
-        <dl class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-          <div v-for="field in recordDetailFields" :key="field.key" class="grid gap-1 border-b border-gray-100 py-3 last:border-b-0 dark:border-dark-700 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-4">
-            <dt class="text-xs font-medium uppercase text-gray-500 dark:text-dark-300">{{ field.label }}</dt>
-            <dd class="min-w-0 whitespace-pre-wrap break-words text-sm text-gray-900 dark:text-white">{{ field.value }}</dd>
-          </div>
-        </dl>
-      </div>
-    </div>
+      </dl>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="recordDetailOpen = false">{{ mr('actions.close') }}</button>
+      </template>
+    </BaseDialog>
 
     <MyProxyEditorDialog
       :show="editorOpen && resource === 'proxies'"
@@ -420,17 +428,21 @@
       :initial-mode="proxyEditorInitialMode"
       @close="closeProxyEditor"
       @saved="handleProxySaved"
+      @open-sources="closeProxyEditor(); openProxySources()"
     />
 
-    <div v-if="editorOpen && resource !== 'proxies'" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <div class="flex max-h-[calc(100dvh-1rem)] w-full max-w-3xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ editingId ? t('common.edit') : config.createLabel || t('common.create') }}</h2>
-          <button class="btn btn-sm btn-secondary" @click="editorOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+    <BaseDialog
+      :show="editorOpen && resource !== 'proxies'"
+      :title="editingId ? t('common.edit') : config.createLabel || t('common.create')"
+      width="wide"
+      @close="editorOpen = false"
+    >
+      <div class="space-y-4">
           <div v-if="editorMode === 'default'" class="space-y-4">
-            <div v-if="resource === 'groups'" class="grid gap-3 md:grid-cols-2">
+            <div v-if="resource === 'groups'" class="space-y-4">
+              <section class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ mr('groupSections.basic') }}</h3>
+                <div class="grid gap-3 md:grid-cols-2">
               <div class="min-w-0">
                 <GroupI18nField
                   :model-value="editorForm.group.name"
@@ -445,13 +457,24 @@
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.platform') }}</span>
                 <Select v-model="editorForm.group.platform" :options="platformOptions" :searchable="false" />
               </label>
-              <label v-if="!editingId && copyAccountGroupOptions.length" class="block md:col-span-2">
+              <div v-if="!editingId && copyAccountGroupOptions.length" class="block md:col-span-2">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.copyAccountsFromGroups') }}</span>
-                <select v-model="editorForm.group.copy_accounts_from_group_ids" class="input min-h-28" multiple>
-                  <option v-for="group in copyAccountGroupOptions" :key="group.id" :value="Number(group.id)">{{ group.name }}</option>
-                </select>
+                <div class="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 dark:border-dark-700 dark:bg-dark-900/40">
+                  <button
+                    v-for="group in copyAccountGroupOptions"
+                    :key="group.id"
+                    type="button"
+                    class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                    :class="editorForm.group.copy_accounts_from_group_ids.includes(Number(group.id))
+                      ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-600 dark:bg-primary-900/30 dark:text-primary-300'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300'"
+                    @click="toggleIdSelection(editorForm.group.copy_accounts_from_group_ids, Number(group.id))"
+                  >
+                    {{ group.name }} {{ editorForm.group.copy_accounts_from_group_ids.includes(Number(group.id)) ? '✓' : '+' }}
+                  </button>
+                </div>
                 <span class="mt-1 block text-xs text-gray-500 dark:text-dark-400">{{ mr('fields.copyAccountsHint') }}</span>
-              </label>
+              </div>
               <label class="block">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.subscriptionType') }}</span>
                 <Select v-model="editorForm.group.subscription_type" :options="groupSubscriptionTypeOptions" :searchable="false" />
@@ -492,25 +515,109 @@
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.invalidRequestFallback') }}</span>
                 <Select v-model="editorForm.group.fallback_group_id_on_invalid_request" :options="fallbackGroupOptions" :disabled="referenceLoading" />
               </label>
+              <label class="block">
+                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.sortOrder') }}</span>
+                <input v-model.number="editorForm.group.sort_order" type="number" class="input" />
+              </label>
+              <div class="min-w-0 md:col-span-2">
+                <GroupI18nField
+                  v-model="editorForm.group.description"
+                  v-model:i18n="editorForm.group.i18n"
+                  :label="mr('fields.description')"
+                  field="description"
+                  multiline
+                  rows="2"
+                />
+              </div>
+                </div>
+              </section>
+
+              <section class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ mr('groupSections.billing') }}</h3>
+                <div class="grid gap-3 md:grid-cols-2">
               <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
                 <input v-model="editorForm.group.peak_rate_enabled" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
                 <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakRate') }}</span>
               </label>
+              <label class="block">
+                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.webSearchPricePerCall') }}</span>
+                <input v-model.number="editorForm.group.web_search_price_per_call" type="number" min="0" step="0.001" class="input" placeholder="0.01" />
+              </label>
+              <template v-if="editorForm.group.peak_rate_enabled">
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakStart') }}</span>
+                  <input v-model.trim="editorForm.group.peak_start" class="input" placeholder="09:00" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakEnd') }}</span>
+                  <input v-model.trim="editorForm.group.peak_end" class="input" placeholder="18:00" />
+                </label>
+                <label class="block md:col-span-2">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakMultiplier') }}</span>
+                  <input v-model.number="editorForm.group.peak_rate_multiplier" type="number" min="0" step="0.01" class="input" />
+                </label>
+              </template>
+              <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
+                <input v-model="editorForm.group.image_rate_independent" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+                <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imageIndependentRate') }}</span>
+              </label>
+              <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
+                <input v-model="editorForm.group.video_rate_independent" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+                <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoIndependentRate') }}</span>
+              </label>
+              <template v-if="editorForm.group.image_rate_independent">
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imageMultiplier') }}</span>
+                  <input v-model.number="editorForm.group.image_rate_multiplier" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice1k') }}</span>
+                  <input v-model.number="editorForm.group.image_price_1k" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice2k') }}</span>
+                  <input v-model.number="editorForm.group.image_price_2k" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice4k') }}</span>
+                  <input v-model.number="editorForm.group.image_price_4k" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImageDiscount') }}</span>
+                  <input v-model.number="editorForm.group.batch_image_discount_multiplier" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImageHold') }}</span>
+                  <input v-model.number="editorForm.group.batch_image_hold_multiplier" type="number" min="0" step="0.01" class="input" />
+                </label>
+              </template>
+              <template v-if="editorForm.group.video_rate_independent">
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoMultiplier') }}</span>
+                  <input v-model.number="editorForm.group.video_rate_multiplier" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice480p') }}</span>
+                  <input v-model.number="editorForm.group.video_price_480p" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice720p') }}</span>
+                  <input v-model.number="editorForm.group.video_price_720p" type="number" min="0" step="0.01" class="input" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice1080p') }}</span>
+                  <input v-model.number="editorForm.group.video_price_1080p" type="number" min="0" step="0.01" class="input" />
+                </label>
+              </template>
+                </div>
+              </section>
+
+              <section class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+                <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ mr('groupSections.capabilities') }}</h3>
+                <div class="grid gap-3 md:grid-cols-2">
               <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
                 <input v-model="editorForm.group.model_routing_enabled" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
                 <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.modelRouting') }}</span>
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakStart') }}</span>
-                <input v-model.trim="editorForm.group.peak_start" class="input" placeholder="09:00" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakEnd') }}</span>
-                <input v-model.trim="editorForm.group.peak_end" class="input" placeholder="18:00" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.peakMultiplier') }}</span>
-                <input v-model.number="editorForm.group.peak_rate_multiplier" type="number" min="0" step="0.01" class="input" />
               </label>
               <label class="block">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.defaultMappedModel') }}</span>
@@ -565,74 +672,7 @@
                 <input v-model="editorForm.group.allow_batch_image_generation" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
                 <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImage') }}</span>
               </label>
-              <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
-                <input v-model="editorForm.group.image_rate_independent" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-                <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imageIndependentRate') }}</span>
-              </label>
-              <label class="flex items-center gap-2 rounded-lg border border-gray-200 p-3 dark:border-dark-700">
-                <input v-model="editorForm.group.video_rate_independent" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-                <span class="text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoIndependentRate') }}</span>
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imageMultiplier') }}</span>
-                <input v-model.number="editorForm.group.image_rate_multiplier" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice1k') }}</span>
-                <input v-model.number="editorForm.group.image_price_1k" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice2k') }}</span>
-                <input v-model.number="editorForm.group.image_price_2k" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice4k') }}</span>
-                <input v-model.number="editorForm.group.image_price_4k" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImageDiscount') }}</span>
-                <input v-model.number="editorForm.group.batch_image_discount_multiplier" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImageHold') }}</span>
-                <input v-model.number="editorForm.group.batch_image_hold_multiplier" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoMultiplier') }}</span>
-                <input v-model.number="editorForm.group.video_rate_multiplier" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice480p') }}</span>
-                <input v-model.number="editorForm.group.video_price_480p" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice720p') }}</span>
-                <input v-model.number="editorForm.group.video_price_720p" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.videoPrice1080p') }}</span>
-                <input v-model.number="editorForm.group.video_price_1080p" type="number" min="0" step="0.01" class="input" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.webSearchPricePerCall') }}</span>
-                <input v-model.number="editorForm.group.web_search_price_per_call" type="number" min="0" step="0.001" class="input" placeholder="0.01" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.sortOrder') }}</span>
-                <input v-model.number="editorForm.group.sort_order" type="number" class="input" />
-              </label>
-              <label class="block md:col-span-2">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.modelRoutingJson') }}</span>
-                <textarea v-model="editorForm.group.model_routing_text" class="input min-h-24 font-mono text-xs" spellcheck="false"></textarea>
-              </label>
-              <label class="block md:col-span-2">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.supportedModelScopesJson') }}</span>
-                <textarea v-model="editorForm.group.supported_model_scopes_text" class="input min-h-20 font-mono text-xs" spellcheck="false"></textarea>
-              </label>
-              <label class="block md:col-span-2">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.dispatchConfigJson') }}</span>
-                <textarea v-model="editorForm.group.messages_dispatch_model_config_text" class="input min-h-20 font-mono text-xs" spellcheck="false"></textarea>
-              </label>
+                </div>
               <section class="space-y-3 rounded-md border border-gray-200 p-3 md:col-span-2 dark:border-dark-700">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -664,16 +704,25 @@
                   </div>
                 </div>
               </section>
-              <div class="min-w-0 md:col-span-2">
-                <GroupI18nField
-                  v-model="editorForm.group.description"
-                  v-model:i18n="editorForm.group.i18n"
-                  :label="mr('fields.description')"
-                  field="description"
-                  multiline
-                  rows="3"
-                />
-              </div>
+              </section>
+
+              <details class="rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+                <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-dark-100">{{ mr('groupSections.advancedJson') }}</summary>
+                <div class="mt-3 space-y-3">
+                  <label class="block">
+                    <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.modelRoutingJson') }}</span>
+                    <textarea v-model="editorForm.group.model_routing_text" class="input min-h-24 font-mono text-xs" spellcheck="false"></textarea>
+                  </label>
+                  <label class="block">
+                    <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.supportedModelScopesJson') }}</span>
+                    <textarea v-model="editorForm.group.supported_model_scopes_text" class="input min-h-20 font-mono text-xs" spellcheck="false"></textarea>
+                  </label>
+                  <label class="block">
+                    <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.dispatchConfigJson') }}</span>
+                    <textarea v-model="editorForm.group.messages_dispatch_model_config_text" class="input min-h-20 font-mono text-xs" spellcheck="false"></textarea>
+                  </label>
+                </div>
+              </details>
             </div>
 
             <div v-else-if="resource === 'accounts'" class="grid gap-3 md:grid-cols-2">
@@ -693,14 +742,24 @@
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.status') }}</span>
                 <Select v-model="editorForm.account.status" :options="accountStatusOptions" :searchable="false" />
               </label>
-              <label class="block">
+              <div class="block md:col-span-2">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.groups') }}</span>
-                <select v-model="editorForm.account.group_ids" class="input min-h-32" multiple :disabled="referenceLoading">
-                  <option v-for="group in groupOptions" :key="group.id" :value="Number(group.id)">
-                    {{ group.name }} · {{ group.platform }} · {{ group.subscription_type }}
-                  </option>
-                </select>
-              </label>
+                <div class="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 dark:border-dark-700 dark:bg-dark-900/40">
+                  <button
+                    v-for="group in groupOptions"
+                    :key="group.id"
+                    type="button"
+                    :disabled="referenceLoading"
+                    class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                    :class="editorForm.account.group_ids.includes(Number(group.id))
+                      ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-600 dark:bg-primary-900/30 dark:text-primary-300'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300'"
+                    @click="toggleIdSelection(editorForm.account.group_ids, Number(group.id))"
+                  >
+                    {{ group.name }} · {{ group.platform }} {{ editorForm.account.group_ids.includes(Number(group.id)) ? '✓' : '+' }}
+                  </button>
+                </div>
+              </div>
               <label class="block">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.proxy') }}</span>
                 <Select v-model="editorForm.account.proxy_id" :options="accountProxyOptions" :disabled="referenceLoading" searchable />
@@ -810,13 +869,9 @@
             </div>
 
             <div v-else-if="resource === 'assigned-subscriptions'" class="grid gap-3 md:grid-cols-2">
-              <label class="block">
+              <label class="block md:col-span-2">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.email') }}</span>
-                <input v-model.trim="editorForm.assigned.email" class="input" type="email" />
-              </label>
-              <label class="block">
-                <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.userId') }}</span>
-                <input v-model.number="editorForm.assigned.user_id" type="number" min="0" class="input" />
+                <input v-model.trim="editorForm.assigned.email" class="input" type="email" required />
               </label>
               <label class="block">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.group') }}</span>
@@ -861,6 +916,23 @@
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.notes') }}</span>
                 <textarea v-model="editorForm.redeem.notes" class="input min-h-20"></textarea>
               </label>
+              <div
+                v-if="generatedRedeemCodes.length > 0"
+                class="space-y-2.5 rounded-xl border border-primary-300 bg-primary-50/60 p-4 md:col-span-2 dark:border-primary-700 dark:bg-primary-900/20"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-primary-800 dark:text-primary-200">
+                    {{ mr('generatedCodes.title') }} ({{ generatedRedeemCodes.length }})
+                  </span>
+                  <button type="button" class="btn btn-xs btn-primary" @click="copyGeneratedRedeemCodes">
+                    <Icon name="copy" size="xs" class="mr-1" />
+                    {{ mr('generatedCodes.copyAll') }}
+                  </button>
+                </div>
+                <div class="max-h-44 space-y-1 overflow-y-auto rounded-lg bg-white/90 p-3 font-mono text-xs text-gray-800 dark:bg-dark-800 dark:text-gray-100">
+                  <div v-for="codeItem in generatedRedeemCodes" :key="codeItem">{{ codeItem }}</div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -881,14 +953,24 @@
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.proxy') }}</span>
                 <Select v-model="codexImportForm.proxy_id" :options="accountProxyOptions" :disabled="referenceLoading" searchable />
               </label>
-              <label class="block md:col-span-2">
+              <div class="block md:col-span-2">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.groups') }}</span>
-                <select v-model="codexImportForm.group_ids" class="input min-h-28" multiple :disabled="referenceLoading">
-                  <option v-for="group in openAIGroupOptions" :key="group.id" :value="Number(group.id)">
-                    {{ group.name }} · {{ group.subscription_type }}
-                  </option>
-                </select>
-              </label>
+                <div class="flex flex-wrap gap-2 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5 dark:border-dark-700 dark:bg-dark-900/40">
+                  <button
+                    v-for="group in openAIGroupOptions"
+                    :key="group.id"
+                    type="button"
+                    :disabled="referenceLoading"
+                    class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                    :class="codexImportForm.group_ids.includes(Number(group.id))
+                      ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-600 dark:bg-primary-900/30 dark:text-primary-300'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-100 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300'"
+                    @click="toggleIdSelection(codexImportForm.group_ids, Number(group.id))"
+                  >
+                    {{ group.name }} · {{ group.subscription_type }} {{ codexImportForm.group_ids.includes(Number(group.id)) ? '✓' : '+' }}
+                  </button>
+                </div>
+              </div>
               <label class="block">
                 <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.concurrency') }}</span>
                 <input v-model.number="codexImportForm.concurrency" type="number" min="0" class="input" />
@@ -915,26 +997,25 @@
               </label>
           </div>
 
-          <details v-if="editorMode === 'default' || editorMode === 'accountImport' || editorMode === 'proxyImport'" class="rounded-lg border border-gray-200 p-3 dark:border-dark-700" :open="editorMode !== 'default'">
+          <details v-if="editorMode === 'accountImport' || editorMode === 'proxyImport'" class="rounded-xl border border-gray-200 p-3 dark:border-dark-700" open>
             <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-dark-100">{{ mr('fields.advancedFields') }}</summary>
             <textarea v-model="editorText" class="input mt-3 min-h-[220px] font-mono text-xs" spellcheck="false"></textarea>
           </details>
           <div v-if="editorError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ editorError }}</div>
-        </div>
-        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
-          <button class="btn btn-secondary" @click="editorOpen = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" :disabled="saving" @click="saveEditor">{{ t('common.save') }}</button>
-        </div>
       </div>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="editorOpen = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" type="button" :disabled="saving" @click="saveEditor">{{ t('common.save') }}</button>
+      </template>
+    </BaseDialog>
 
-    <div v-if="groupOverridesOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <form class="flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]" @submit.prevent="saveGroupOverrides">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('overrides.title', { name: groupOverridesTarget?.name || '' }) }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="groupOverridesOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+    <BaseDialog
+      :show="groupOverridesOpen"
+      :title="mr('overrides.title', { name: groupOverridesTarget?.name || '' })"
+      width="extra-wide"
+      @close="groupOverridesOpen = false"
+    >
+      <form id="my-group-overrides-form" @submit.prevent="saveGroupOverrides">
           <div v-if="groupOverridesLoading" class="py-10 text-center text-sm text-gray-500">{{ t('common.loading') }}</div>
           <div v-else-if="groupOverrideRows.length === 0" class="py-10 text-center text-sm text-gray-500">{{ mr('overrides.empty') }}</div>
           <table v-else class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
@@ -956,30 +1037,24 @@
             </tbody>
           </table>
           <div v-if="operationError" class="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ operationError }}</div>
-        </div>
-        <div class="flex shrink-0 flex-wrap justify-between gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
+      </form>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-between gap-2">
           <div class="flex gap-2">
             <button class="btn btn-secondary" type="button" :disabled="saving" @click="clearGroupRates">{{ mr('overrides.clearRates') }}</button>
             <button class="btn btn-secondary" type="button" :disabled="saving" @click="clearGroupRPMs">{{ mr('overrides.clearRPMs') }}</button>
           </div>
           <div class="flex gap-2">
             <button class="btn btn-secondary" type="button" @click="groupOverridesOpen = false">{{ t('common.cancel') }}</button>
-            <button class="btn btn-primary" type="submit" :disabled="saving || groupOverridesLoading">{{ t('common.save') }}</button>
+            <button class="btn btn-primary" type="submit" form="my-group-overrides-form" :disabled="saving || groupOverridesLoading">{{ t('common.save') }}</button>
           </div>
         </div>
-      </form>
-    </div>
+      </template>
+    </BaseDialog>
 
-    <div v-if="redeemUsageOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <div class="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]">
-        <div class="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 p-4 dark:border-dark-700">
-          <div class="min-w-0">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('redeemUsages.title') }}</h2>
-            <code class="block truncate text-xs text-gray-500 dark:text-dark-400">{{ redeemUsageTarget?.code }}</code>
-          </div>
-          <button class="btn btn-sm btn-secondary" type="button" @click="redeemUsageOpen = false">{{ mr('actions.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 overflow-auto overscroll-contain p-4">
+    <BaseDialog :show="redeemUsageOpen" :title="mr('redeemUsages.title')" width="wide" @close="redeemUsageOpen = false">
+      <div class="space-y-3">
+          <code v-if="redeemUsageTarget?.code" class="block truncate text-xs text-gray-500 dark:text-dark-400">{{ redeemUsageTarget.code }}</code>
           <div v-if="redeemUsageLoading" class="py-10 text-center text-sm text-gray-500">{{ mr('table.loading') }}</div>
           <div v-else-if="redeemUsages.length === 0" class="py-10 text-center text-sm text-gray-500">{{ mr('redeemUsages.empty') }}</div>
           <table v-else class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
@@ -1002,17 +1077,14 @@
             </tbody>
           </table>
           <div v-if="redeemUsageError" class="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ redeemUsageError }}</div>
-        </div>
       </div>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="redeemUsageOpen = false">{{ mr('actions.close') }}</button>
+      </template>
+    </BaseDialog>
 
-    <div v-if="accountBatchOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <form class="flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]" @submit.prevent="submitAccountBatchUpdate">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('batch.editAccounts') }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="accountBatchOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+    <BaseDialog :show="accountBatchOpen" :title="mr('batch.editAccounts')" width="normal" @close="accountBatchOpen = false">
+      <form id="my-account-batch-form" class="space-y-4" @submit.prevent="submitAccountBatchUpdate">
           <div class="text-sm text-gray-500 dark:text-dark-400">{{ mr('batch.selectedAccounts', { count: selectedIds.length }) }}</div>
           <label class="flex items-center gap-3">
             <input v-model="accountBatchForm.update_schedulable" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
@@ -1035,21 +1107,15 @@
             <textarea v-model="accountBatchForm.notes" class="input min-h-24 flex-1" :disabled="!accountBatchForm.update_notes"></textarea>
           </label>
           <div v-if="operationError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ operationError }}</div>
-        </div>
-        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
-          <button class="btn btn-secondary" type="button" @click="accountBatchOpen = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="saving">{{ mr('actions.apply') }}</button>
-        </div>
       </form>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="accountBatchOpen = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" type="submit" form="my-account-batch-form" :disabled="saving">{{ mr('actions.apply') }}</button>
+      </template>
+    </BaseDialog>
 
-    <div v-if="redeemBatchOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <form class="flex max-h-[calc(100dvh-1rem)] w-full max-w-xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]" @submit.prevent="submitRedeemBatchUpdate">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('batch.editCodes') }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="redeemBatchOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+    <BaseDialog :show="redeemBatchOpen" :title="mr('batch.editCodes')" width="normal" @close="redeemBatchOpen = false">
+      <form id="my-redeem-batch-form" class="space-y-4" @submit.prevent="submitRedeemBatchUpdate">
           <div class="text-sm text-gray-500 dark:text-dark-400">{{ mr('batch.selectedCodes', { count: selectedIds.length }) }}</div>
           <label class="flex items-center gap-3">
             <input v-model="redeemBatchForm.update_status" type="checkbox" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
@@ -1072,49 +1138,33 @@
             <textarea v-model="redeemBatchForm.notes" class="input min-h-24 flex-1" :disabled="!redeemBatchForm.update_notes"></textarea>
           </label>
           <div v-if="operationError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ operationError }}</div>
-        </div>
-        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
-          <button class="btn btn-secondary" type="button" @click="redeemBatchOpen = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="saving">{{ mr('actions.apply') }}</button>
-        </div>
       </form>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="redeemBatchOpen = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" type="submit" form="my-redeem-batch-form" :disabled="saving">{{ mr('actions.apply') }}</button>
+      </template>
+    </BaseDialog>
 
-    <div v-if="extendOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <form class="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]" @submit.prevent="submitExtendAssigned">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('extend.title') }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="extendOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+    <BaseDialog :show="extendOpen" :title="mr('extend.title')" width="narrow" @close="extendOpen = false">
+      <form id="my-extend-assigned-form" class="space-y-3" @submit.prevent="submitExtendAssigned">
           <div class="text-sm text-gray-500 dark:text-dark-400">{{ extendTarget?.user_email || extendTarget?.user_id }} · {{ extendTarget?.group_name || extendTarget?.group_id }}</div>
           <label class="block">
             <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('extend.days') }}</span>
             <input v-model.number="extendDays" type="number" min="1" max="3650" class="input" required />
           </label>
           <div v-if="operationError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ operationError }}</div>
-        </div>
-        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
-          <button class="btn btn-secondary" type="button" @click="extendOpen = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="saving">{{ mr('actions.extend') }}</button>
-        </div>
       </form>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="extendOpen = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" type="submit" form="my-extend-assigned-form" :disabled="saving">{{ mr('actions.extend') }}</button>
+      </template>
+    </BaseDialog>
 
-    <div v-if="bulkAssignOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4">
-      <form class="flex max-h-[calc(100dvh-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-lg bg-white shadow-xl dark:bg-dark-800 sm:max-h-[calc(100dvh-2rem)]" @submit.prevent="submitBulkAssign">
-        <div class="flex shrink-0 items-center justify-between border-b border-gray-200 p-4 dark:border-dark-700">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ mr('batch.bulkAssign') }}</h2>
-          <button class="btn btn-sm btn-secondary" type="button" @click="bulkAssignOpen = false">{{ t('common.close') }}</button>
-        </div>
-        <div class="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-4 md:grid-cols-2">
+    <BaseDialog :show="bulkAssignOpen" :title="mr('batch.bulkAssign')" width="wide" @close="bulkAssignOpen = false">
+      <form id="my-bulk-assign-form" class="grid gap-4 md:grid-cols-2" @submit.prevent="submitBulkAssign">
           <label class="block md:col-span-2">
             <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('batch.emails') }}</span>
-            <textarea v-model="bulkAssignForm.emails_text" class="input min-h-28" placeholder="one@example.com&#10;two@example.com"></textarea>
-          </label>
-          <label class="block md:col-span-2">
-            <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('batch.userIds') }}</span>
-            <input v-model.trim="bulkAssignForm.user_ids_text" class="input" placeholder="101, 102, 103" />
+            <textarea v-model="bulkAssignForm.emails_text" class="input min-h-28" placeholder="one@example.com&#10;two@example.com" required></textarea>
           </label>
           <label class="block">
             <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.group') }}</span>
@@ -1135,13 +1185,21 @@
             }) }}
           </div>
           <div v-if="operationError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200 md:col-span-2">{{ operationError }}</div>
-        </div>
-        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 p-4 dark:border-dark-700">
-          <button class="btn btn-secondary" type="button" @click="bulkAssignOpen = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" type="submit" :disabled="saving">{{ mr('actions.assign') }}</button>
-        </div>
       </form>
-    </div>
+      <template #footer>
+        <button class="btn btn-secondary" type="button" @click="bulkAssignOpen = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" type="submit" form="my-bulk-assign-form" :disabled="saving">{{ mr('actions.assign') }}</button>
+      </template>
+    </BaseDialog>
+
+    <ConfirmDialog
+      :show="!!confirmDialogState"
+      :title="confirmDialogState?.title || ''"
+      :message="confirmDialogState?.message || ''"
+      :danger="confirmDialogState?.danger ?? true"
+      @confirm="runConfirmedAction"
+      @cancel="confirmDialogState = null"
+    />
 
     <MyProxySourcesDialog
       :show="proxySourcesOpen"
@@ -1160,7 +1218,11 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import ClearableSearchInput from '@/components/common/ClearableSearchInput.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataTable from '@/components/common/DataTable.vue'
+import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import GroupCapacityBadge from '@/components/common/GroupCapacityBadge.vue'
 import GroupI18nField from '@/components/admin/group/GroupI18nField.vue'
@@ -1173,7 +1235,9 @@ import MyProxyEditorDialog from '@/components/user/MyProxyEditorDialog.vue'
 import MyProxySourcesDialog from '@/components/user/MyProxySourcesDialog.vue'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
 import { isKnownPlatform, platformDisplayName } from '@/constants/platformCatalog'
+import * as keysAPI from '@/api/keys'
 import { myResourcesApi, type ResourceItem, type ResourcePage, type UserOAuthCredentialsResult, type UserProxyTestResult } from '@/api/myResources'
+import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
 import type { GroupI18n, GroupPlatform, ProxyQualityCheckResult } from '@/types'
 import {
@@ -1458,6 +1522,85 @@ const columnSettingsRef = ref<HTMLElement | null>(null)
 const editorOpen = ref(false)
 const editorText = ref('')
 const editorError = ref('')
+const generatedRedeemCodes = ref<string[]>([])
+const logAccountOptions = ref<ResourceItem[]>([])
+const logApiKeyOptions = ref<Array<{ id: number; name: string }>>([])
+const confirmDialogState = ref<{
+  title: string
+  message: string
+  danger?: boolean
+  onConfirm: () => void | Promise<void>
+} | null>(null)
+const { copyToClipboard: clipboardCopy } = useClipboard()
+
+const logAccountSelectOptions = computed<SelectOption[]>(() => [
+  { value: '', label: mr('logFilters.allAccounts') },
+  ...logAccountOptions.value.map(item => ({
+    value: String(item.id),
+    label: `${String(item.name || item.id)} (#${item.id})`,
+  })),
+])
+const logApiKeySelectOptions = computed<SelectOption[]>(() => [
+  { value: '', label: mr('logFilters.allApiKeys') },
+  ...logApiKeyOptions.value.map(item => ({
+    value: String(item.id),
+    label: `${item.name || item.id} (#${item.id})`,
+  })),
+])
+
+function toggleIdSelection(target: number[], id: number): void {
+  const index = target.indexOf(id)
+  if (index >= 0) target.splice(index, 1)
+  else target.push(id)
+}
+
+function openConfirmDialog(options: {
+  title: string
+  message: string
+  danger?: boolean
+  onConfirm: () => void | Promise<void>
+}): void {
+  confirmDialogState.value = { danger: true, ...options }
+}
+
+async function runConfirmedAction(): Promise<void> {
+  const current = confirmDialogState.value
+  confirmDialogState.value = null
+  if (current) await current.onConfirm()
+}
+
+function extractGeneratedCodeList(raw: unknown): string[] {
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { items?: unknown[] })?.items)
+      ? (raw as { items: unknown[] }).items
+      : []
+  return items
+    .map(entry => (typeof entry === 'string' ? entry : String((entry as { code?: unknown })?.code || '')).trim())
+    .filter(Boolean)
+}
+
+async function copyGeneratedRedeemCodes(): Promise<void> {
+  if (generatedRedeemCodes.value.length === 0) return
+  await clipboardCopy(generatedRedeemCodes.value.join('\n'), mr('generatedCodes.copied'))
+}
+
+async function ensureLogFilterOptions(): Promise<void> {
+  if (resource.value !== 'account-logs' && resource.value !== 'upstream-errors') return
+  try {
+    const accPromise = myResourcesApi.accounts?.list
+      ? myResourcesApi.accounts.list({ page: 1, page_size: 500 }).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] })
+    const keyPromise = resource.value === 'account-logs' && typeof keysAPI.list === 'function'
+      ? keysAPI.list(1, 200).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] })
+    const [accRes, keyRes] = await Promise.all([accPromise, keyPromise])
+    logAccountOptions.value = accRes?.items || []
+    logApiKeyOptions.value = (keyRes?.items || []).map(k => ({ id: Number(k.id), name: String(k.name || '') }))
+  } catch {
+    // Optional filter enrichment; log table still loads independently.
+  }
+}
 const editingId = ref<number | null>(null)
 const proxyEditorItem = ref<ResourceItem | null>(null)
 const proxyEditorInitialMode = ref<'standard' | 'batch'>('standard')
@@ -1537,7 +1680,6 @@ const bulkAssignOpen = ref(false)
 const bulkAssignResult = ref<ResourceItem | null>(null)
 const bulkAssignForm = reactive({
   emails_text: '',
-  user_ids_text: '',
   group_id: 0,
   validity_days: 30,
   notes: '',
@@ -1640,7 +1782,6 @@ const editorForm = reactive({
   },
   assigned: {
     email: '',
-    user_id: 0,
     group_id: 0,
     validity_days: 30,
     notes: '',
@@ -1792,16 +1933,6 @@ function clearFilters(): void {
   void loadData()
 }
 
-let alignedSearchTimer: ReturnType<typeof setTimeout> | null = null
-
-function handleAlignedSearch(): void {
-  if (alignedSearchTimer) clearTimeout(alignedSearchTimer)
-  alignedSearchTimer = setTimeout(() => {
-    page.page = 1
-    void loadData()
-  }, 300)
-}
-
 function applyAlignedFilters(): void {
   page.page = 1
   void loadData()
@@ -1937,7 +2068,6 @@ function populateEditorForm(payload: ResourceItem): void {
   editorForm.proxy.extra_text = JSON.stringify(payload.extra || {}, null, 2)
 
   editorForm.assigned.email = stringValue(payload.email)
-  editorForm.assigned.user_id = numberValue(payload.user_id, 0)
   editorForm.assigned.group_id = numberValue(payload.group_id, 0)
   editorForm.assigned.validity_days = numberValue(payload.validity_days, 30)
   editorForm.assigned.notes = stringValue(payload.notes)
@@ -2065,7 +2195,6 @@ function mergeEditorFormPayload(payload: ResourceItem): ResourceItem {
   }
   if (resource.value === 'assigned-subscriptions') {
     if (editorForm.assigned.email) out.email = editorForm.assigned.email
-    if (editorForm.assigned.user_id > 0) out.user_id = Number(editorForm.assigned.user_id)
     out.group_id = Number(editorForm.assigned.group_id || 0)
     out.validity_days = Number(editorForm.assigned.validity_days || 0)
     out.notes = editorForm.assigned.notes
@@ -2116,13 +2245,6 @@ function idsArray(value: unknown): number[] {
   return value
     .map(item => typeof item === 'object' && item !== null ? (item as ResourceItem).id : item)
     .map(item => Number(item))
-    .filter(id => Number.isFinite(id) && id > 0)
-}
-
-function parseIdList(value: string): number[] {
-  return value
-    .split(/[,\s]+/)
-    .map(part => Number(part.trim()))
     .filter(id => Number.isFinite(id) && id > 0)
 }
 
@@ -2371,7 +2493,14 @@ async function loadData(): Promise<void> {
         result = await myResourcesApi.assignedSubscriptions.list(params)
         break
       case 'redeem-codes':
-        result = await myResourcesApi.redeemCodes.list(params)
+        {
+          const [listResult, statsResult] = await Promise.all([
+            myResourcesApi.redeemCodes.list(params),
+            myResourcesApi.redeemCodes.stats ? myResourcesApi.redeemCodes.stats().catch(() => null) : Promise.resolve(null),
+          ])
+          result = listResult
+          if (statsResult) redeemStats.value = statsResult
+        }
         break
       case 'account-logs':
         {
@@ -2434,6 +2563,7 @@ async function openCreate(): Promise<void> {
   editingId.value = null
   editorMode.value = 'default'
   editorError.value = ''
+  generatedRedeemCodes.value = []
   resetAccountOAuth()
   const payload = { ...(config.value.defaultPayload || {}) }
   populateEditorForm(payload)
@@ -2461,10 +2591,14 @@ async function toggleGroupLive(): Promise<void> {
     return
   }
 
-  const confirmed = window.confirm(
-    `${t('admin.groups.openaiLive.unsupportedTitle')}\n\n${t('admin.groups.openaiLive.unsupportedMessage')}`,
-  )
-  if (confirmed) editorForm.group.allow_live = true
+  openConfirmDialog({
+    title: t('admin.groups.openaiLive.unsupportedTitle'),
+    message: t('admin.groups.openaiLive.unsupportedMessage'),
+    danger: false,
+    onConfirm: () => {
+      editorForm.group.allow_live = true
+    },
+  })
 }
 
 async function openEdit(item: ResourceItem): Promise<void> {
@@ -2479,6 +2613,7 @@ async function openEdit(item: ResourceItem): Promise<void> {
   editingId.value = Number(item.id)
   editorMode.value = 'default'
   editorError.value = ''
+  generatedRedeemCodes.value = []
   resetAccountOAuth()
   populateEditorForm(item)
   proxyUsernameDirty.value = false
@@ -2558,7 +2693,7 @@ async function saveEditor(): Promise<void> {
       await myResourcesApi.assignedSubscriptions.assign(payload as any)
     } else if (resource.value === 'redeem-codes') {
       const generated = await myResourcesApi.redeemCodes.generate(payload)
-      editorText.value = JSON.stringify(generated, null, 2)
+      generatedRedeemCodes.value = extractGeneratedCodeList(generated)
       appStore.showSuccess(mr('messages.codesGenerated'))
       await loadData()
       return
@@ -2693,19 +2828,24 @@ async function openRedeemUsageDetails(item: ResourceItem): Promise<void> {
   }
 }
 
-async function deleteItem(item: ResourceItem): Promise<void> {
-  if (!window.confirm(mr('messages.deleteConfirm'))) return
-  try {
-    const id = Number(item.id)
-    if (resource.value === 'groups') await myResourcesApi.groups.delete(id)
-    if (resource.value === 'accounts') await myResourcesApi.accounts.delete(id)
-    if (resource.value === 'proxies') await myResourcesApi.proxies.delete(id)
-    if (resource.value === 'redeem-codes') await myResourcesApi.redeemCodes.delete(id)
-    appStore.showSuccess(t('common.deleted'))
-    await loadData()
-  } catch (error) {
-    appStore.showError(extractApiErrorMessage(error, mr('messages.deleteFailed')))
-  }
+function deleteItem(item: ResourceItem): void {
+  openConfirmDialog({
+    title: mr('actions.delete'),
+    message: mr('messages.deleteConfirm'),
+    onConfirm: async () => {
+      try {
+        const id = Number(item.id)
+        if (resource.value === 'groups') await myResourcesApi.groups.delete(id)
+        if (resource.value === 'accounts') await myResourcesApi.accounts.delete(id)
+        if (resource.value === 'proxies') await myResourcesApi.proxies.delete(id)
+        if (resource.value === 'redeem-codes') await myResourcesApi.redeemCodes.delete(id)
+        appStore.showSuccess(t('common.deleted'))
+        await loadData()
+      } catch (error) {
+        appStore.showError(extractApiErrorMessage(error, mr('messages.deleteFailed')))
+      }
+    },
+  })
 }
 
 function updateRunningProxySet(target: typeof testingProxyIds, proxyID: number, running: boolean): void {
@@ -2891,24 +3031,29 @@ async function batchQualityCheckProxies(): Promise<void> {
   }
 }
 
-async function batchDeleteProxies(): Promise<void> {
+function batchDeleteProxies(): void {
   const ids = [...selectedIds.value]
-  if (ids.length === 0 || !window.confirm(t('admin.proxies.batchDeleteConfirm', { count: ids.length }))) return
+  if (ids.length === 0) return
+  openConfirmDialog({
+    title: t('admin.proxies.batchDeleteAction'),
+    message: t('admin.proxies.batchDeleteConfirm', { count: ids.length }),
+    onConfirm: async () => {
+      const results = await Promise.allSettled(ids.map(id => myResourcesApi.proxies.delete(id)))
+      const deletedIds = ids.filter((_, index) => results[index].status === 'fulfilled')
+      const failed = ids.length - deletedIds.length
+      selectedIds.value = selectedIds.value.filter(id => !deletedIds.includes(id))
 
-  const results = await Promise.allSettled(ids.map(id => myResourcesApi.proxies.delete(id)))
-  const deletedIds = ids.filter((_, index) => results[index].status === 'fulfilled')
-  const failed = ids.length - deletedIds.length
-  selectedIds.value = selectedIds.value.filter(id => !deletedIds.includes(id))
+      if (deletedIds.length > 0) {
+        const message = t('admin.proxies.batchDeleteDone', { deleted: deletedIds.length, skipped: failed })
+        if (failed > 0) appStore.showWarning(message)
+        else appStore.showSuccess(message)
+        await loadData()
+        return
+      }
 
-  if (deletedIds.length > 0) {
-    const message = t('admin.proxies.batchDeleteDone', { deleted: deletedIds.length, skipped: failed })
-    if (failed > 0) appStore.showWarning(message)
-    else appStore.showSuccess(message)
-    await loadData()
-    return
-  }
-
-  appStore.showError(t('admin.proxies.batchDeleteFailed'))
+      appStore.showError(t('admin.proxies.batchDeleteFailed'))
+    },
+  })
 }
 
 async function exportProxies(): Promise<void> {
@@ -2951,7 +3096,6 @@ async function loadRedeemStats(): Promise<void> {
   try {
     const stats = await myResourcesApi.redeemCodes.stats()
     redeemStats.value = stats || null
-    appStore.showSuccess(mr('messages.statsSummary', { total: stats?.total_codes || 0, active: stats?.active_codes || 0, used: stats?.used_codes || 0 }))
   } catch (error) {
     appStore.showError(extractApiErrorMessage(error, mr('messages.statsFailed')))
   }
@@ -3035,32 +3179,46 @@ async function saveGroupOverrides(): Promise<void> {
   }
 }
 
-async function clearGroupRates(): Promise<void> {
-  if (!groupOverridesTarget.value || !window.confirm(mr('overrides.clearRatesConfirm'))) return
-  saving.value = true
-  try {
-    await myResourcesApi.groups.clearRateMultipliers(Number(groupOverridesTarget.value.id))
-    for (const row of groupOverrideRows.value) row.rate_multiplier = ''
-    appStore.showSuccess(mr('overrides.ratesCleared'))
-  } catch (error) {
-    operationError.value = extractApiErrorMessage(error, mr('overrides.clearRatesFailed'))
-  } finally {
-    saving.value = false
-  }
+function clearGroupRates(): void {
+  if (!groupOverridesTarget.value) return
+  openConfirmDialog({
+    title: mr('overrides.clearRates'),
+    message: mr('overrides.clearRatesConfirm'),
+    onConfirm: async () => {
+      if (!groupOverridesTarget.value) return
+      saving.value = true
+      try {
+        await myResourcesApi.groups.clearRateMultipliers(Number(groupOverridesTarget.value.id))
+        for (const row of groupOverrideRows.value) row.rate_multiplier = ''
+        appStore.showSuccess(mr('overrides.ratesCleared'))
+      } catch (error) {
+        operationError.value = extractApiErrorMessage(error, mr('overrides.clearRatesFailed'))
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
-async function clearGroupRPMs(): Promise<void> {
-  if (!groupOverridesTarget.value || !window.confirm(mr('overrides.clearRPMsConfirm'))) return
-  saving.value = true
-  try {
-    await myResourcesApi.groups.clearRPMOverrides(Number(groupOverridesTarget.value.id))
-    for (const row of groupOverrideRows.value) row.rpm_override = ''
-    appStore.showSuccess(mr('overrides.rpmsCleared'))
-  } catch (error) {
-    operationError.value = extractApiErrorMessage(error, mr('overrides.clearRPMsFailed'))
-  } finally {
-    saving.value = false
-  }
+function clearGroupRPMs(): void {
+  if (!groupOverridesTarget.value) return
+  openConfirmDialog({
+    title: mr('overrides.clearRPMs'),
+    message: mr('overrides.clearRPMsConfirm'),
+    onConfirm: async () => {
+      if (!groupOverridesTarget.value) return
+      saving.value = true
+      try {
+        await myResourcesApi.groups.clearRPMOverrides(Number(groupOverridesTarget.value.id))
+        for (const row of groupOverrideRows.value) row.rpm_override = ''
+        appStore.showSuccess(mr('overrides.rpmsCleared'))
+      } catch (error) {
+        operationError.value = extractApiErrorMessage(error, mr('overrides.clearRPMsFailed'))
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 async function submitAccountBatchUpdate(): Promise<void> {
@@ -3251,7 +3409,6 @@ async function openBulkAssign(): Promise<void> {
   operationError.value = ''
   bulkAssignResult.value = null
   bulkAssignForm.emails_text = ''
-  bulkAssignForm.user_ids_text = ''
   bulkAssignForm.group_id = 0
   bulkAssignForm.validity_days = 30
   bulkAssignForm.notes = ''
@@ -3260,8 +3417,7 @@ async function openBulkAssign(): Promise<void> {
 
 async function submitBulkAssign(): Promise<void> {
   const emails = parseTextList(bulkAssignForm.emails_text)
-  const userIds = parseIdList(bulkAssignForm.user_ids_text)
-  if (emails.length === 0 && userIds.length === 0) {
+  if (emails.length === 0 || emails.length > 20) {
     operationError.value = mr('messages.assignTargetRequired')
     return
   }
@@ -3274,7 +3430,6 @@ async function submitBulkAssign(): Promise<void> {
   try {
     const result = await myResourcesApi.assignedSubscriptions.bulkAssign({
       emails,
-      user_ids: userIds,
       group_id: Number(bulkAssignForm.group_id),
       validity_days: Number(bulkAssignForm.validity_days),
       notes: bulkAssignForm.notes,
@@ -3289,15 +3444,20 @@ async function submitBulkAssign(): Promise<void> {
   }
 }
 
-async function revokeAssigned(item: ResourceItem): Promise<void> {
-  if (!window.confirm(mr('messages.revokeConfirm'))) return
-  try {
-    await myResourcesApi.assignedSubscriptions.revoke(Number(item.id))
-    appStore.showSuccess(mr('messages.revoked'))
-    await loadData()
-  } catch (error) {
-    appStore.showError(extractApiErrorMessage(error, mr('messages.revokeFailed')))
-  }
+function revokeAssigned(item: ResourceItem): void {
+  openConfirmDialog({
+    title: mr('actions.revoke'),
+    message: mr('messages.revokeConfirm'),
+    onConfirm: async () => {
+      try {
+        await myResourcesApi.assignedSubscriptions.revoke(Number(item.id))
+        appStore.showSuccess(mr('messages.revoked'))
+        await loadData()
+      } catch (error) {
+        appStore.showError(extractApiErrorMessage(error, mr('messages.revokeFailed')))
+      }
+    },
+  })
 }
 
 async function restoreAssigned(item: ResourceItem): Promise<void> {
@@ -3310,15 +3470,20 @@ async function restoreAssigned(item: ResourceItem): Promise<void> {
   }
 }
 
-async function resetAssignedUsage(item: ResourceItem): Promise<void> {
-  if (!window.confirm(mr('messages.resetUsageConfirm'))) return
-  try {
-    await myResourcesApi.assignedSubscriptions.resetUsage(Number(item.id))
-    appStore.showSuccess(mr('messages.usageReset'))
-    await loadData()
-  } catch (error) {
-    appStore.showError(extractApiErrorMessage(error, mr('messages.resetUsageFailed')))
-  }
+function resetAssignedUsage(item: ResourceItem): void {
+  openConfirmDialog({
+    title: mr('actions.resetUsage'),
+    message: mr('messages.resetUsageConfirm'),
+    onConfirm: async () => {
+      try {
+        await myResourcesApi.assignedSubscriptions.resetUsage(Number(item.id))
+        appStore.showSuccess(mr('messages.usageReset'))
+        await loadData()
+      } catch (error) {
+        appStore.showError(extractApiErrorMessage(error, mr('messages.resetUsageFailed')))
+      }
+    },
+  })
 }
 
 async function expireRedeemCode(item: ResourceItem): Promise<void> {
@@ -3346,11 +3511,17 @@ function toggleAllVisible(): void {
   }
 }
 
-async function batchDeleteRedeemCodes(): Promise<void> {
-  if (!window.confirm(mr('messages.batchDeleteCodesConfirm', { count: selectedIds.value.length }))) return
-  await myResourcesApi.redeemCodes.batchDelete(selectedIds.value)
-  selectedIds.value = []
-  await loadData()
+function batchDeleteRedeemCodes(): void {
+  if (selectedIds.value.length === 0) return
+  openConfirmDialog({
+    title: mr('actions.batchDelete'),
+    message: mr('messages.batchDeleteCodesConfirm', { count: selectedIds.value.length }),
+    onConfirm: async () => {
+      await myResourcesApi.redeemCodes.batchDelete(selectedIds.value)
+      selectedIds.value = []
+      await loadData()
+    },
+  })
 }
 
 async function batchExpireRedeemCodes(): Promise<void> {
@@ -3388,6 +3559,7 @@ watch(resource, () => {
   loadColumnSettings()
   void loadData()
   void ensureProxySourceOptions()
+  void ensureLogFilterOptions()
 })
 
 watch(() => route.query.account_id, () => {
@@ -3434,10 +3606,10 @@ onMounted(() => {
   document.addEventListener('click', closeColumnSettingsOnOutsideClick)
   void loadData()
   void ensureProxySourceOptions()
+  void ensureLogFilterOptions()
 })
 
 onUnmounted(() => {
-  if (alignedSearchTimer) clearTimeout(alignedSearchTimer)
   document.removeEventListener('click', closeColumnSettingsOnOutsideClick)
 })
 </script>

@@ -159,3 +159,45 @@ func TestBindJSONMapRejectsTrailingAndOversizedBodies(t *testing.T) {
 		}
 	})
 }
+
+func TestMyResourceDistributionHandlersRejectAnyUserIDField(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name   string
+		path   string
+		body   string
+		invoke func(*MyResourceHandler, *gin.Context)
+	}{
+		{
+			name:   "single assignment rejects a zero user_id field",
+			path:   "/api/v1/my/assigned-subscriptions",
+			body:   `{"email":"recipient@example.com","user_id":0,"group_id":1}`,
+			invoke: (*MyResourceHandler).AssignSubscription,
+		},
+		{
+			name:   "bulk assignment rejects an empty user_ids field",
+			path:   "/api/v1/my/assigned-subscriptions/bulk",
+			body:   `{"emails":["recipient@example.com"],"user_ids":[],"group_id":1}`,
+			invoke: (*MyResourceHandler).BulkAssignSubscription,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, tt.path, bytes.NewBufferString(tt.body))
+			c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 42})
+			h := NewMyResourceHandler(nil, service.NewSettingService(myResourceSettingRepo{
+				values: map[string]string{service.SettingKeyEnableUserResources: "true"},
+			}, nil))
+
+			tt.invoke(h, c)
+
+			if recorder.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400 for a user ID field, got %d: %s", recorder.Code, recorder.Body.String())
+			}
+		})
+	}
+}

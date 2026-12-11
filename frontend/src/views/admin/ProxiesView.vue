@@ -2,123 +2,183 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div class="flex flex-wrap items-center gap-3">
-          <!-- Left: Search + Filters -->
-          <div class="relative w-full sm:w-64">
-            <Icon
-              name="search"
-              size="md"
-              class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-            />
-            <input
-              v-model="searchQuery"
-              type="text"
-              data-test="admin-proxy-search-input"
-              :placeholder="t('admin.proxies.searchProxies')"
-              class="input pl-10"
-              @input="handleSearch"
-            />
-          </div>
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <!-- Left: Search + Core Filters -->
+            <div class="relative w-full sm:w-64">
+              <Icon
+                name="search"
+                size="md"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+              />
+              <input
+                v-model="searchQuery"
+                type="text"
+                data-test="admin-proxy-search-input"
+                :placeholder="t('admin.proxies.searchProxies')"
+                class="input pl-10"
+                :class="searchQuery ? 'pr-8' : ''"
+                @input="handleSearch"
+              />
+              <button
+                v-if="searchQuery"
+                type="button"
+                class="absolute inset-y-0 right-1.5 my-auto flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-200"
+                :aria-label="t('common.reset')"
+                @click="clearSearchQuery"
+              >
+                <Icon name="x" size="xs" />
+              </button>
+            </div>
 
-          <div class="w-full sm:w-40">
-            <Select
-              v-model="filters.protocol"
-              :options="protocolOptions"
-              :placeholder="t('admin.proxies.allProtocols')"
-              data-test="admin-proxy-protocol-filter"
-              @change="handleFilterChange"
-            />
-          </div>
-          <div class="w-full sm:w-36">
-            <Select
-              v-model="filters.status"
-              :options="statusOptions"
-              :placeholder="t('admin.proxies.allStatus')"
-              data-test="admin-proxy-status-filter"
-              @change="handleFilterChange"
-            />
-          </div>
-          <div class="w-full sm:w-40">
-            <Select
-              v-model="filters.owner_scope"
-              :options="ownerScopeOptions"
-              :placeholder="t('admin.proxies.allResourceOwners')"
-              data-test="admin-proxy-owner-scope-filter"
-              @change="handleFilterChange"
-            />
-          </div>
-          <div v-if="proxySourceFilterOptions.length > 1" class="w-full sm:w-44">
-            <Select
-              v-model="filters.source_id"
-              :options="proxySourceFilterOptions"
-              :placeholder="t('admin.proxies.allSources')"
-              data-test="admin-proxy-source-filter"
-              @change="handleFilterChange"
-            />
-          </div>
-
-          <!-- Right: All action buttons -->
-          <div class="flex w-full grow flex-wrap items-center justify-end gap-2 whitespace-nowrap lg:w-auto">
-            <button
-              @click="loadProxies"
-              :disabled="loading"
-              class="btn btn-secondary"
-              :title="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
+            <div class="w-full sm:w-40">
+              <Select
+                v-model="filters.protocol"
+                :options="protocolOptions"
+                :placeholder="t('admin.proxies.allProtocols')"
+                data-test="admin-proxy-protocol-filter"
+                @change="handleFilterChange"
+              />
+            </div>
+            <div class="w-full sm:w-36">
+              <Select
+                v-model="filters.status"
+                :options="statusOptions"
+                :placeholder="t('admin.proxies.allStatus')"
+                data-test="admin-proxy-status-filter"
+                @change="handleFilterChange"
+              />
+            </div>
             <button
               type="button"
               class="btn btn-secondary"
-              data-test="admin-proxy-source-manager-button"
-              @click="openProxySourcesModal"
+              data-test="admin-proxy-more-filters-button"
+              :aria-expanded="showMoreFilters"
+              @click="showMoreFilters = !showMoreFilters"
             >
-              <Icon name="cloud" size="md" class="mr-2" />
-              {{ t('admin.proxies.sourceManager') }}
+              <Icon name="filter" size="sm" class="mr-1.5" />
+              {{ t('admin.retryFilter.moreFilters') }}
+              <span
+                v-if="activeSecondaryFilterCount > 0"
+                class="ml-1.5 rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
+              >
+                {{ activeSecondaryFilterCount }}
+              </span>
             </button>
-            <button
-              @click="handleBatchTest"
-              :disabled="batchTesting || loading"
-              class="btn btn-secondary"
-              data-test="admin-proxy-batch-test-button"
-              :title="t('admin.proxies.testConnection')"
-            >
-              <Icon name="play" size="md" class="mr-2" />
-              {{ t('admin.proxies.testConnection') }}
-            </button>
-            <button
-              @click="handleBatchQualityCheck"
-              :disabled="batchQualityChecking || loading"
-              class="btn btn-secondary"
-              data-test="admin-proxy-batch-quality-button"
-              :title="t('admin.proxies.batchQualityCheck')"
-            >
-              <Icon name="shield" size="md" class="mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
-              {{ t('admin.proxies.batchQualityCheck') }}
-            </button>
-            <button
-              @click="openBatchDelete"
-              :disabled="selectedCount === 0"
-              class="btn btn-danger"
-              :title="t('admin.proxies.batchDeleteAction')"
-            >
-              <Icon name="trash" size="md" class="mr-2" />
-              {{ t('admin.proxies.batchDeleteAction') }}
-            </button>
-            <button @click="showImportData = true" class="btn btn-secondary">
-              {{ t('admin.proxies.dataImport') }}
-            </button>
-            <button @click="showExportDataDialog = true" class="btn btn-secondary">
-              {{ selectedCount > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport') }}
-            </button>
-            <button
-              class="btn btn-primary"
-              data-test="admin-proxy-create-button"
-              @click="showCreateModal = true"
-            >
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.proxies.createProxy') }}
-            </button>
+
+            <!-- Right: Slimmed action buttons -->
+            <div class="flex w-full grow flex-wrap items-center justify-end gap-2 whitespace-nowrap lg:w-auto">
+              <button
+                @click="loadProxies"
+                :disabled="loading"
+                class="btn btn-secondary"
+                :title="t('common.refresh')"
+              >
+                <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-test="admin-proxy-source-manager-button"
+                @click="openProxySourcesModal"
+              >
+                <Icon name="cloud" size="md" class="mr-2" />
+                {{ t('admin.proxies.sourceManager') }}
+              </button>
+              <button
+                @click="handleBatchTest"
+                :disabled="batchTesting || loading"
+                class="btn btn-secondary"
+                data-test="admin-proxy-batch-test-button"
+                :title="t('admin.proxies.testConnection')"
+              >
+                <Icon name="play" size="md" class="mr-2" />
+                {{ t('admin.proxies.testConnection') }}
+              </button>
+              <button
+                @click="handleBatchQualityCheck"
+                :disabled="batchQualityChecking || loading"
+                class="btn btn-secondary"
+                data-test="admin-proxy-batch-quality-button"
+                :title="t('admin.proxies.batchQualityCheck')"
+              >
+                <Icon name="shield" size="md" class="mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
+                {{ t('admin.proxies.batchQualityCheck') }}
+              </button>
+              <button
+                v-if="selectedCount > 0"
+                @click="openBatchDelete"
+                class="btn btn-danger"
+                :title="t('admin.proxies.batchDeleteAction')"
+              >
+                <Icon name="trash" size="md" class="mr-2" />
+                {{ t('admin.proxies.batchDeleteAction') }} ({{ selectedCount }})
+              </button>
+              <div class="relative">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  data-test="admin-proxy-more-actions-button"
+                  :aria-expanded="showMoreActionsMenu"
+                  @click.stop="showMoreActionsMenu = !showMoreActionsMenu"
+                >
+                  <Icon name="more" size="md" />
+                </button>
+                <div
+                  v-if="showMoreActionsMenu"
+                  class="absolute right-0 top-11 z-30 w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                >
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                    @click="showMoreActionsMenu = false; showImportData = true"
+                  >
+                    <Icon name="upload" size="sm" />
+                    {{ t('admin.proxies.dataImport') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                    @click="showMoreActionsMenu = false; showExportDataDialog = true"
+                  >
+                    <Icon name="download" size="sm" />
+                    {{ selectedCount > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport') }}
+                  </button>
+                </div>
+              </div>
+              <button
+                class="btn btn-primary"
+                data-test="admin-proxy-create-button"
+                @click="showCreateModal = true"
+              >
+                <Icon name="plus" size="md" class="mr-2" />
+                {{ t('admin.proxies.createProxy') }}
+              </button>
+            </div>
+          </div>
+
+          <div
+            v-show="showMoreFilters"
+            class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-900/40"
+          >
+            <div class="w-full sm:w-44">
+              <Select
+                v-model="filters.owner_scope"
+                :options="ownerScopeOptions"
+                :placeholder="t('admin.proxies.allResourceOwners')"
+                data-test="admin-proxy-owner-scope-filter"
+                @change="handleFilterChange"
+              />
+            </div>
+            <div v-if="proxySourceFilterOptions.length > 1" class="w-full sm:w-48">
+              <Select
+                v-model="filters.source_id"
+                :options="proxySourceFilterOptions"
+                :placeholder="t('admin.proxies.allSources')"
+                data-test="admin-proxy-source-filter"
+                @change="handleFilterChange"
+              />
+            </div>
           </div>
         </div>
       </template>
@@ -459,7 +519,7 @@
           @click="createMode = 'standard'"
         >
           <Icon name="plus" size="sm" class="mr-1.5 inline" />
-          {{ t('admin.proxies.standardAdd') }}
+          {{ t('myResources.proxyEditor.standardCreate') }}
         </button>
         <button
           type="button"
@@ -473,7 +533,7 @@
           @click="createMode = 'batch'"
         >
           <Icon name="upload" size="sm" class="mr-1.5 inline" />
-          {{ t('admin.proxies.batchAdd') }}
+          {{ t('myResources.proxyEditor.batchCreate') }}
         </button>
       </div>
 
@@ -481,17 +541,15 @@
         <template v-if="createMode === 'standard'">
           <div data-test="admin-proxy-name-field">
             <label class="input-label">
-              {{ inputMode === 'config' ? t('admin.proxies.importNamePrefix') : t('admin.proxies.name') }}
+              {{ t('admin.proxies.name') }}
             </label>
             <input
               v-model.trim="createForm.name"
               type="text"
-              :required="inputMode !== 'config'"
+              required
               class="input"
               data-test="admin-proxy-name-input"
-              :placeholder="inputMode === 'config'
-                ? t('admin.proxies.importNamePrefixPlaceholder')
-                : t('admin.proxies.enterProxyName')"
+              :placeholder="t('admin.proxies.enterProxyName')"
             />
           </div>
 
@@ -604,105 +662,18 @@
             </div>
           </template>
 
-          <template v-else-if="inputMode === 'xray'">
+          <template v-else>
             <div>
               <label class="input-label">{{ t('admin.proxies.shareLinkInput') }}</label>
               <textarea
                 v-model.trim="createForm.import_content"
-                rows="7"
+                rows="5"
                 required
                 class="input break-all font-mono text-xs"
                 data-test="admin-proxy-share-input"
                 :placeholder="t('admin.proxies.shareLinkPlaceholder')"
               ></textarea>
               <p class="input-hint mt-2">{{ t('admin.proxies.shareLinkHint') }}</p>
-            </div>
-          </template>
-
-          <template v-else-if="inputMode === 'source'">
-            <div>
-              <label class="input-label">{{ t('admin.proxies.subscriptionUrl') }}</label>
-              <input
-                v-model.trim="createForm.subscription_url"
-                type="url"
-                required
-                class="input"
-                data-test="admin-proxy-source-url"
-                :placeholder="t('admin.proxies.subscriptionUrlPlaceholder')"
-              />
-            </div>
-            <div>
-              <label class="input-label">{{ t('admin.proxies.refreshIntervalMinutes') }}</label>
-              <input
-                v-model.number="createForm.refresh_interval_minutes"
-                type="number"
-                min="5"
-                max="10080"
-                required
-                class="input"
-              />
-              <p class="input-hint mt-2">{{ t('admin.proxies.refreshIntervalHint') }}</p>
-            </div>
-          </template>
-
-          <template v-else>
-            <div>
-              <label class="input-label">{{ t('admin.proxies.configFile') }}</label>
-              <div
-                class="flex flex-col gap-3 rounded-md border border-dashed border-gray-300 bg-gray-50 px-4 py-3 dark:border-dark-600 dark:bg-dark-800 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div class="min-w-0">
-                  <div class="truncate text-sm text-gray-700 dark:text-dark-200" :title="configFileName">
-                    {{ configFileName || t('admin.proxies.configFileNotSelected') }}
-                  </div>
-                  <div class="mt-1 text-xs text-gray-500 dark:text-dark-400">
-                    {{ t('admin.proxies.configFileTypes') }}
-                  </div>
-                </div>
-                <div class="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    class="btn btn-secondary"
-                    data-test="admin-proxy-config-file-button"
-                    :disabled="configFileReading"
-                    @click="openConfigFilePicker"
-                  >
-                    <Icon name="upload" size="sm" class="mr-2" />
-                    {{ configFileName ? t('admin.proxies.replaceConfigFile') : t('common.chooseFile') }}
-                  </button>
-                  <button
-                    v-if="configFileName"
-                    type="button"
-                    class="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white"
-                    data-test="admin-proxy-config-file-clear"
-                    :title="t('admin.proxies.clearConfigFile')"
-                    :aria-label="t('admin.proxies.clearConfigFile')"
-                    @click="clearConfigFile"
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </div>
-              </div>
-              <input
-                ref="configFileInput"
-                type="file"
-                class="hidden"
-                accept=".json,.yaml,.yml,.txt,.conf,application/json,application/yaml,text/yaml,text/plain"
-                data-test="admin-proxy-config-file-input"
-                @change="handleConfigFileChange"
-              />
-            </div>
-            <div>
-              <label class="input-label">{{ t('admin.proxies.configInput') }}</label>
-              <textarea
-                v-model="createForm.import_content"
-                rows="10"
-                required
-                class="input break-all font-mono text-xs"
-                data-test="admin-proxy-config-input"
-                :placeholder="t('admin.proxies.configPlaceholder')"
-              ></textarea>
-              <p class="input-hint mt-2">{{ t('admin.proxies.configHint') }}</p>
             </div>
           </template>
         </template>
@@ -718,19 +689,71 @@
             />
           </div>
           <div>
+            <label class="input-label">{{ t('admin.proxies.configFile') }}</label>
+            <div
+              class="flex flex-col gap-3 rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-3 dark:border-dark-600 dark:bg-dark-800 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div class="min-w-0">
+                <div class="truncate text-sm text-gray-700 dark:text-dark-200" :title="configFileName">
+                  {{ configFileName || t('admin.proxies.configFileNotSelected') }}
+                </div>
+                <div class="mt-1 text-xs text-gray-500 dark:text-dark-400">
+                  {{ t('admin.proxies.configFileTypes') }}
+                </div>
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  data-test="admin-proxy-config-file-button"
+                  :disabled="configFileReading"
+                  @click="openConfigFilePicker"
+                >
+                  <Icon name="upload" size="sm" class="mr-2" />
+                  {{ configFileName ? t('admin.proxies.replaceConfigFile') : t('common.chooseFile') }}
+                </button>
+                <button
+                  v-if="configFileName"
+                  type="button"
+                  class="inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-500 hover:bg-gray-200 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-primary-500 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white"
+                  data-test="admin-proxy-config-file-clear"
+                  :title="t('admin.proxies.clearConfigFile')"
+                  :aria-label="t('admin.proxies.clearConfigFile')"
+                  @click="clearConfigFile"
+                >
+                  <Icon name="x" size="sm" />
+                </button>
+              </div>
+            </div>
+            <input
+              ref="configFileInput"
+              type="file"
+              class="hidden"
+              accept=".json,.yaml,.yml,.txt,.conf,application/json,application/yaml,text/yaml,text/plain"
+              data-test="admin-proxy-config-file-input"
+              @change="handleConfigFileChange"
+            />
+          </div>
+          <div>
             <label class="input-label">{{ t('admin.proxies.batchInput') }}</label>
             <textarea
               v-model="batchInput"
               rows="10"
               required
               class="input break-all font-mono text-xs"
-              data-test="admin-proxy-batch-input"
-              :placeholder="t('admin.proxies.batchModernPlaceholder')"
-              @input="parseBatchInput"
+              data-test="admin-proxy-config-input"
+              :placeholder="t('myResources.proxyEditor.configPlaceholder')"
+              @input="syncBatchAndConfigInput"
             ></textarea>
             <p class="input-hint mt-2">{{ t('admin.proxies.batchModernHint') }}</p>
           </div>
-          <div v-if="batchParseResult.total > 0" class="rounded-md bg-gray-50 p-4 dark:bg-dark-700">
+          <div
+            v-if="isStructuredBatchImport"
+            class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300"
+          >
+            {{ t('myResources.proxyEditor.structuredConfigDetected') }}
+          </div>
+          <div v-else-if="batchParseResult.total > 0" class="rounded-md bg-gray-50 p-4 dark:bg-dark-700">
             <div class="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
               <div>
                 <div class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.proxies.totalCount') }}</div>
@@ -751,6 +774,18 @@
             </div>
           </div>
         </template>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50/80 px-3.5 py-2.5 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800/80 dark:text-dark-300">
+          <span>{{ t('myResources.proxyEditor.subscriptionRedirectHint') }}</span>
+          <button
+            type="button"
+            data-test="admin-proxy-jump-sources"
+            class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+            @click="jumpToProxySourcesModal"
+          >
+            {{ t('myResources.proxyEditor.openSourceManager') }} →
+          </button>
+        </div>
 
         <label class="flex cursor-pointer items-center gap-2">
           <input
@@ -1147,45 +1182,54 @@
           <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
           <Select v-model="editForm.protocol" :options="editProtocolSelectOptions" :searchable="false" />
         </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="input-label">{{ t('admin.proxies.host') }}</label>
-            <input v-model="editForm.host" type="text" required class="input" />
+        <template v-if="editForm.kind !== 'xray'">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="input-label">{{ t('admin.proxies.host') }}</label>
+              <input v-model="editForm.host" type="text" required class="input" />
+            </div>
+            <div>
+              <label class="input-label">{{ t('admin.proxies.port') }}</label>
+              <input
+                v-model.number="editForm.port"
+                type="number"
+                required
+                min="1"
+                max="65535"
+                class="input"
+              />
+            </div>
           </div>
           <div>
-            <label class="input-label">{{ t('admin.proxies.port') }}</label>
-            <input
-              v-model.number="editForm.port"
-              type="number"
-              required
-              min="1"
-              max="65535"
-              class="input"
-            />
+            <label class="input-label">{{ t('admin.proxies.username') }}</label>
+            <input v-model="editForm.username" type="text" class="input" />
           </div>
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.proxies.username') }}</label>
-          <input v-model="editForm.username" type="text" class="input" />
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.proxies.password') }}</label>
-          <div class="relative">
-            <input
-              v-model="editForm.password"
-              :type="editPasswordVisible ? 'text' : 'password'"
-              :placeholder="t('admin.proxies.leaveEmptyToKeep')"
-              class="input pr-10"
-              @input="editPasswordDirty = true"
-            />
-            <button
-              type="button"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              @click="editPasswordVisible = !editPasswordVisible"
-            >
-              <Icon :name="editPasswordVisible ? 'eyeOff' : 'eye'" size="md" />
-            </button>
+          <div>
+            <label class="input-label">{{ t('admin.proxies.password') }}</label>
+            <div class="relative">
+              <input
+                v-model="editForm.password"
+                :type="editPasswordVisible ? 'text' : 'password'"
+                :placeholder="t('admin.proxies.leaveEmptyToKeep')"
+                class="input pr-10"
+                @input="editPasswordDirty = true"
+              />
+              <button
+                type="button"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                @click="editPasswordVisible = !editPasswordVisible"
+              >
+                <Icon :name="editPasswordVisible ? 'eyeOff' : 'eye'" size="md" />
+              </button>
+            </div>
           </div>
+        </template>
+        <div
+          v-else-if="editForm.host"
+          class="rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-300"
+        >
+          <span class="font-medium text-gray-700 dark:text-gray-200">{{ t('myResources.proxyEditor.parsedEndpointSummary') }}:</span>
+          <span class="ml-1.5 font-mono">{{ String(editForm.protocol || 'xray').toUpperCase() }} · {{ editForm.host }}:{{ editForm.port }}</span>
         </div>
         <div v-if="editForm.kind === 'xray'">
           <label class="input-label">{{ t('admin.proxies.xrayNodeUri') }}</label>
@@ -1593,6 +1637,11 @@ const showEditModal = ref(false)
 const editPasswordVisible = ref(false)
 const editPasswordDirty = ref(false)
 const showImportData = ref(false)
+const showMoreFilters = ref(false)
+const showMoreActionsMenu = ref(false)
+const activeSecondaryFilterCount = computed(() =>
+  [filters.owner_scope, filters.source_id].filter((v) => v !== '' && v != null).length
+)
 const showDeleteDialog = ref(false)
 const showBatchDeleteDialog = ref(false)
 const showExportDataDialog = ref(false)
@@ -1690,13 +1739,11 @@ const proxySourceSyncAllSummary = computed(() => {
 })
 
 type CreateMode = 'standard' | 'batch'
-type InputMode = 'direct' | 'xray' | 'source' | 'config'
+type InputMode = 'direct' | 'xray'
 
 const inputModeOptions = computed<Array<{ value: InputMode; label: string }>>(() => [
   { value: 'direct', label: t('myResources.proxyEditor.standardProxy') },
   { value: 'xray', label: t('myResources.proxyEditor.xrayShare') },
-  { value: 'source', label: t('myResources.proxyEditor.providerSubscription') },
-  { value: 'config', label: t('myResources.proxyEditor.nodeConfig') },
 ])
 
 // Creation/import state
@@ -1795,7 +1842,7 @@ const createSubmitLabel = computed(() => {
       ? t('admin.proxies.creating')
       : t('admin.proxies.importing')
   }
-  return mode === 'direct' || mode === 'source'
+  return mode === 'direct'
     ? t('common.create')
     : t('admin.proxies.dataImportButton')
 })
@@ -2255,9 +2302,27 @@ const openConfigFilePicker = () => {
 const clearConfigFile = () => {
   configFileName.value = ''
   createForm.import_content = ''
+  batchInput.value = ''
+  parseBatchInput()
   if (configFileInput.value) {
     configFileInput.value.value = ''
   }
+}
+
+const syncBatchAndConfigInput = () => {
+  createForm.import_content = batchInput.value
+  parseBatchInput()
+}
+
+const clearSearchQuery = () => {
+  searchQuery.value = ''
+  pagination.page = 1
+  loadProxies()
+}
+
+const jumpToProxySourcesModal = async () => {
+  closeCreateModal()
+  await openProxySourcesModal()
 }
 
 const readFileAsText = async (sourceFile: File): Promise<string> => {
@@ -2301,6 +2366,8 @@ const handleConfigFileChange = async (event: Event) => {
       return
     }
     createForm.import_content = content
+    batchInput.value = content
+    parseBatchInput()
     configFileName.value = file.name
   } catch {
     appStore.showError(t('admin.proxies.configFileReadFailed'))
@@ -2349,10 +2416,18 @@ const getImportResultStats = (result: AdminProxyImportResult) => {
   return { imported, errors }
 }
 
+const isStructuredBatchImport = computed(() => {
+  const trimmed = batchInput.value.trim()
+  if (!trimmed || batchParseResult.valid > 0) return false
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return true
+  if (/(?:^|\n)\s*(?:proxies|outbounds)\s*:/i.test(trimmed)) return true
+  return /^[A-Za-z0-9+/=\r\n_-]{24,}$/.test(trimmed)
+})
+
 const handleCreateProxy = async () => {
   const mode: InputMode | 'batch' = createMode.value === 'batch' ? 'batch' : inputMode.value
 
-  if (mode === 'direct' || mode === 'xray' || mode === 'source') {
+  if (mode === 'direct' || mode === 'xray') {
     if (!createForm.name.trim()) {
       appStore.showError(t('admin.proxies.nameRequired'))
       return
@@ -2368,23 +2443,13 @@ const handleCreateProxy = async () => {
       appStore.showError(t('admin.proxies.portInvalid'))
       return
     }
-  } else if (mode === 'source') {
-    if (!createForm.subscription_url.trim()) {
-      appStore.showError(t('admin.proxies.subscriptionUrlRequired'))
-      return
-    }
-    const interval = Number(createForm.refresh_interval_minutes)
-    if (!Number.isInteger(interval) || interval < 5 || interval > 10080) {
-      appStore.showError(t('admin.proxies.refreshIntervalHint'))
-      return
-    }
   } else {
     const content = mode === 'batch' ? batchInput.value : createForm.import_content
     if (!content.trim()) {
       appStore.showError(t('admin.proxies.importContentRequired'))
       return
     }
-    if (mode === 'batch' && batchParseResult.valid === 0) {
+    if (mode === 'batch' && batchParseResult.valid === 0 && !isStructuredBatchImport.value) {
       appStore.showError(t('admin.proxies.importContentRequired'))
       return
     }
@@ -2409,30 +2474,6 @@ const handleCreateProxy = async () => {
         extra: {},
       })
       appStore.showSuccess(t('admin.proxies.proxyCreated'))
-    } else if (mode === 'source') {
-      const source = await adminAPI.proxies.sources.create({
-        name: createForm.name.trim(),
-        subscription_url: createForm.subscription_url.trim(),
-        refresh_interval_minutes: Number(createForm.refresh_interval_minutes),
-        is_public: createForm.is_public,
-      })
-      try {
-        const result = await adminAPI.proxies.sources.sync(source.id)
-        const stats = getImportResultStats(result)
-        if (stats.errors.length > 0) {
-          appStore.showInfo(t('admin.proxies.sourceSyncPartial', { count: stats.imported, errors: stats.errors.length }))
-        } else {
-          appStore.showSuccess(t('admin.proxies.sourceCreated', { count: stats.imported }))
-        }
-      } catch (syncError: unknown) {
-        const message = extractApiErrorMessage(syncError, t('admin.proxies.sourceSyncFailed'))
-        closeCreateModal()
-        await openProxySourcesModal()
-        proxySourceError.value = message
-        appStore.showError(t('admin.proxies.sourceCreatedSyncFailed'))
-        await loadProxies()
-        return
-      }
     } else {
       const content = mode === 'batch' ? batchInput.value : createForm.import_content
       const result = await adminAPI.proxies.importNodes({
@@ -2494,13 +2535,15 @@ const handleUpdateProxy = async () => {
     appStore.showError(t('admin.proxies.nameRequired'))
     return
   }
-  if (!editForm.host.trim()) {
-    appStore.showError(t('admin.proxies.hostRequired'))
-    return
-  }
-  if (editForm.port < 1 || editForm.port > 65535) {
-    appStore.showError(t('admin.proxies.portInvalid'))
-    return
+  if (editForm.kind !== 'xray') {
+    if (!editForm.host.trim()) {
+      appStore.showError(t('admin.proxies.hostRequired'))
+      return
+    }
+    if (editForm.port < 1 || editForm.port > 65535) {
+      appStore.showError(t('admin.proxies.portInvalid'))
+      return
+    }
   }
   if (editForm.kind === 'xray' && !editForm.xray_raw.trim()) {
     appStore.showError(t('admin.proxies.xrayNodeUriRequired'))
@@ -2514,9 +2557,8 @@ const handleUpdateProxy = async () => {
       is_public: editForm.is_public,
       kind: editForm.kind,
       protocol: editForm.protocol,
-      host: editForm.host.trim(),
-      port: editForm.port,
-      username: editForm.username.trim(),
+      host: editForm.kind === 'xray' ? (editForm.host.trim() || editingProxy.value.host) : editForm.host.trim(),
+      port: editForm.kind === 'xray' ? (editForm.port || editingProxy.value.port) : editForm.port,
       status: editForm.status,
       expires_at: editForm.expires_at ? Math.floor(new Date(editForm.expires_at).getTime() / 1000) : null,
       fallback_mode: editForm.fallback_mode,
@@ -2527,9 +2569,11 @@ const handleUpdateProxy = async () => {
         : { ...(editingProxy.value.extra || {}) },
     }
 
-    // Only include password if user actually modified the field
-    if (editPasswordDirty.value) {
-      updateData.password = editForm.password.trim()
+    if (editForm.kind !== 'xray') {
+      updateData.username = editForm.username.trim()
+      if (editPasswordDirty.value) {
+        updateData.password = editForm.password.trim()
+      }
     }
 
     await adminAPI.proxies.update(editingProxy.value.id, updateData)

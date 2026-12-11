@@ -6,7 +6,7 @@
 
 Sub2API Xray は [Sub2API](https://github.com/Wei-Shaw/sub2api) の継続的に保守されるフォークです。公式ゲートウェイ機能を維持しながら、ユーザー専用リソースプール、サブスクリプション配布、組み込み Xray プロキシランタイムを追加します。
 
-[![Go](https://img.shields.io/badge/Go-1.27.0-00ADD8.svg)](https://golang.org/)
+[![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8.svg)](https://golang.org/)
 [![Vue](https://img.shields.io/badge/Vue-3.4+-4FC08D.svg)](https://vuejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7+-DC382D.svg)](https://redis.io/)
@@ -38,7 +38,7 @@ Sub2API Xray は [Sub2API](https://github.com/Wei-Shaw/sub2api) の継続的に�
 
 ## 現在のバージョン
 
-現在の正式リリースは **0.2.28-xray7** です。公式 v0.2.28 を取り込み、複数プラットフォームにまたがるアカウントプールと Ollama Cloud に対応しました。Codex と Gemini の転送を更新し、Xray、プライベートリソース、設定可能なリトライルールを維持しています。インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
+現在の正式リリースは **0.2.28-xray8** です。公式 v0.2.28 をベースに、ユーザーリソースプール、プロキシ管理、リトライフィルター、サブスクリプション枠の配布を更新しました。インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
 
 ## ⚠️ 重要なお知らせ
 
@@ -78,7 +78,7 @@ Sub2API を拡張・統合するコミュニティプロジェクト:
 
 | コンポーネント | 技術 |
 |-----------|------------|
-| バックエンド | Go 1.27.0, Gin, Ent |
+| バックエンド | Go 1.27.5, Gin, Ent |
 | フロントエンド | Vue 3.4+, Vite 5+, TailwindCSS |
 | データベース | PostgreSQL 15+ |
 | キャッシュ/キュー | Redis 7+ |
@@ -362,7 +362,7 @@ cd sub2api-xray/deploy
 
 #### 前提条件
 
-- Go 1.27.2+
+- Go 1.27.5+
 - Node.js 24+
 - PostgreSQL 15+
 - Redis 7+

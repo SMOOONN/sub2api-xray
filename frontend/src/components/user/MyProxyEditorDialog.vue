@@ -33,7 +33,7 @@
             class="input"
             data-test="proxy-name"
             :placeholder="mr('proxyEditor.namePlaceholder')"
-            :required="inputMode !== 'config'"
+            required
           />
         </div>
 
@@ -96,15 +96,9 @@
         </template>
 
         <template v-else-if="inputMode === 'xray'">
-          <div v-if="proxy" class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem]">
-            <div class="min-w-0">
-              <label class="input-label">{{ mr('fields.host') }}</label>
-              <input v-model.trim="form.host" class="input" required />
-            </div>
-            <div>
-              <label class="input-label">{{ mr('fields.port') }}</label>
-              <input v-model.number="form.port" class="input" type="number" min="1" max="65535" required />
-            </div>
+          <div v-if="proxy && form.host" class="rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-dark-300">
+            <span class="font-medium text-gray-700 dark:text-gray-200">{{ mr('proxyEditor.parsedEndpointSummary') }}:</span>
+            <span class="ml-1.5 font-mono">{{ String(form.protocol || 'xray').toUpperCase() }} · {{ form.host }}:{{ form.port }}</span>
           </div>
           <div>
             <label class="input-label">{{ mr('proxyEditor.xrayShareLink') }}</label>
@@ -119,30 +113,6 @@
           </div>
         </template>
 
-        <template v-else-if="inputMode === 'source'">
-          <div>
-            <label class="input-label">{{ mr('fields.subscriptionUrl') }}</label>
-            <input v-model.trim="form.subscriptionUrl" class="input" type="url" placeholder="https://example.com/sub" required />
-          </div>
-          <div>
-            <label class="input-label">{{ mr('fields.refreshIntervalMinutes') }}</label>
-            <input v-model.number="form.refreshIntervalMinutes" class="input" type="number" min="5" required />
-          </div>
-        </template>
-
-        <template v-else>
-          <div>
-            <label class="input-label">{{ mr('proxyEditor.nodeConfig') }}</label>
-            <textarea
-              v-model="form.nodeContent"
-              class="input min-h-44 break-all font-mono text-xs"
-              :placeholder="mr('proxyEditor.configPlaceholder')"
-              required
-              spellcheck="false"
-            ></textarea>
-          </div>
-        </template>
-
         <div v-if="proxy && (inputMode === 'direct' || inputMode === 'xray')">
           <label class="input-label">{{ mr('fields.status') }}</label>
           <Select v-model="form.status" :options="statusOptions" :searchable="false" />
@@ -151,17 +121,28 @@
 
       <template v-else>
         <div>
+          <label class="input-label">{{ t('admin.proxies.importNamePrefix') }}</label>
+          <input
+            v-model.trim="form.name"
+            class="input"
+            :placeholder="t('admin.proxies.importNamePrefixPlaceholder')"
+          />
+        </div>
+        <div>
           <label class="input-label">{{ mr('proxyEditor.batchProxyList') }}</label>
           <textarea
             v-model="batchInput"
             class="input min-h-48 break-all font-mono text-xs"
             data-test="proxy-batch-input"
-            :placeholder="mr('proxyEditor.batchPlaceholder')"
+            :placeholder="mr('proxyEditor.configPlaceholder')"
             required
             spellcheck="false"
           ></textarea>
         </div>
-        <div v-if="batchStats.total > 0" class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700">
+        <div v-if="isStructuredBatch" class="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
+          {{ mr('proxyEditor.structuredConfigDetected') }}
+        </div>
+        <div v-else-if="batchStats.total > 0" class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700">
           <div class="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
             <div v-for="stat in batchStatsDisplay" :key="stat.key" :data-test="`proxy-stat-${stat.key}`" class="min-w-0 px-1">
               <div class="truncate text-xs text-gray-500 dark:text-dark-300">{{ stat.label }}</div>
@@ -170,6 +151,21 @@
           </div>
         </div>
       </template>
+
+      <div
+        v-if="!proxy"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50/80 px-3.5 py-2.5 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800/80 dark:text-dark-300"
+      >
+        <span>{{ mr('proxyEditor.subscriptionRedirectHint') }}</span>
+        <button
+          type="button"
+          data-test="proxy-jump-sources"
+          class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+          @click="emit('open-sources')"
+        >
+          {{ mr('proxyEditor.openSourceManager') }} →
+        </button>
+      </div>
 
       <label class="flex cursor-pointer items-center gap-2">
         <input
@@ -246,7 +242,7 @@ import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
 type CreateMode = 'standard' | 'batch'
-type InputMode = 'direct' | 'xray' | 'source' | 'config'
+type InputMode = 'direct' | 'xray'
 const EXPIRY_PRESETS = [30, 90, 180, 365] as const
 
 const props = withDefaults(defineProps<{
@@ -261,6 +257,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   close: []
   saved: []
+  'open-sources': []
 }>()
 
 const { t } = useI18n()
@@ -303,8 +300,6 @@ const creationModeOptions = computed(() => [
 const inputModeOptions = computed<Array<{ value: InputMode; label: string }>>(() => [
   { value: 'direct', label: mr('proxyEditor.standardProxy') },
   { value: 'xray', label: mr('proxyEditor.xrayShare') },
-  { value: 'source', label: mr('proxyEditor.providerSubscription') },
-  { value: 'config', label: mr('proxyEditor.nodeConfig') },
 ])
 const standardProtocolOptions = computed<SelectOption[]>(() => [
   { value: 'http', label: 'HTTP' },
@@ -355,12 +350,20 @@ const batchStatsDisplay = computed(() => [
   { key: 'invalid', label: mr('proxyEditor.invalidLines'), value: batchStats.value.invalid, class: 'text-red-600' },
   { key: 'duplicate', label: mr('proxyEditor.duplicateLines'), value: batchStats.value.duplicate, class: 'text-amber-600' },
 ])
+const isStructuredBatch = computed(() => {
+  const trimmed = batchInput.value.trim()
+  if (!trimmed || batchStats.value.valid > 0) return false
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return true
+  if (/(?:^|\n)\s*(?:proxies|outbounds)\s*:/i.test(trimmed)) return true
+  return /^[A-Za-z0-9+/=\r\n_-]{24,}$/.test(trimmed)
+})
 const canSubmit = computed(() => {
-  if (props.proxy) return Boolean(form.name && form.host && form.port)
-  if (createMode.value === 'batch') return batchStats.value.valid > 0
-  if (!form.name && inputMode.value !== 'config') return false
+  if (props.proxy) {
+    return inputMode.value === 'xray' ? Boolean(form.name) : Boolean(form.name && form.host && form.port)
+  }
+  if (createMode.value === 'batch') return batchStats.value.valid > 0 || isStructuredBatch.value
+  if (!form.name) return false
   if (inputMode.value === 'direct') return Boolean(form.host && form.port)
-  if (inputMode.value === 'source') return Boolean(form.subscriptionUrl)
   return Boolean(form.nodeContent.trim())
 })
 const submitLabel = computed(() => {
@@ -464,20 +467,9 @@ async function submit(): Promise<void> {
   try {
     let importedCount = 0
     if (!props.proxy && createMode.value === 'batch') {
-      importedCount = await importContent(batchInput.value, 'node')
+      importedCount = await importContent(batchInput.value, form.name || 'node')
     } else if (!props.proxy && inputMode.value === 'xray') {
       importedCount = await importContent(form.nodeContent, form.name)
-    } else if (!props.proxy && inputMode.value === 'config') {
-      importedCount = await importContent(form.nodeContent, form.name)
-    } else if (!props.proxy && inputMode.value === 'source') {
-      const source = await myResourcesApi.proxies.sources.create({
-        name: form.name,
-        subscription_url: form.subscriptionUrl,
-        refresh_interval_minutes: Number(form.refreshIntervalMinutes),
-        is_public: form.isPublic,
-      })
-      const result = await myResourcesApi.proxies.sources.sync(Number(source.id)) as ResourceItem
-      importedCount = Number(result?.created_count || result?.imported_count || 0)
     } else {
       const payload: ResourceItem = {
         name: form.name,

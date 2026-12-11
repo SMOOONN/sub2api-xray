@@ -234,7 +234,7 @@ const mountView = (): VueWrapper => mount(ProxiesView, {
 
 const openConfigCreateForm = async (wrapper: VueWrapper) => {
   await wrapper.get('[data-test="admin-proxy-create-button"]').trigger('click')
-  await wrapper.get('[data-test="admin-proxy-input-mode-selector"]').setValue('config')
+  await wrapper.get('[data-test="admin-proxy-create-mode-batch"]').trigger('click')
   await flushPromises()
 }
 

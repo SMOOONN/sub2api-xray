@@ -10,7 +10,7 @@ describe('SubscriptionsView responsive subscription cards', () => {
     expect(source).toContain('flex flex-col gap-3 border-b')
     expect(source).toContain('sm:flex-row sm:items-start sm:justify-between')
     expect(source).toContain('flex-wrap')
-    expect(source).toContain('rounded-lg')
+    expect(source).toContain('rounded-2xl')
     expect(source).not.toContain('min-w-[')
   })
 
@@ -18,6 +18,7 @@ describe('SubscriptionsView responsive subscription cards', () => {
     for (const key of [
       'userSubscriptions.creator',
       'userSubscriptions.poolHealth',
+      'userSubscriptions.poolHealthTooltip',
       'userSubscriptions.unsubscribe',
       'userSubscriptions.unsubscribeConfirm',
       'userSubscriptions.unsubscribeSuccess',
@@ -25,6 +26,8 @@ describe('SubscriptionsView responsive subscription cards', () => {
     ]) {
       expect(source).toContain(`'${key}'`)
     }
+    expect(source).toContain('ConfirmDialog')
+    expect(source).not.toContain('window.confirm')
     expect(source).not.toMatch(/[\p{Script=Han}]/u)
   })
 })

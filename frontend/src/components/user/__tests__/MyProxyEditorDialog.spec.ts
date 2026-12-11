@@ -54,7 +54,7 @@ describe('MyProxyEditorDialog', () => {
     api.sourceSync.mockResolvedValue({ created_count: 0, imported_count: 0 })
   })
 
-  it('uses the shared dropdown control for input mode selection', async () => {
+  it('uses streamlined two-tab creation with two manual single modes and a subscription-sources redirect', async () => {
     const wrapper = mountDialog()
     await vi.waitFor(() => expect(api.list).toHaveBeenCalled())
 
@@ -66,10 +66,11 @@ describe('MyProxyEditorDialog', () => {
     expect(selector.get('.select-trigger').text()).toContain('myResources.proxyEditor.standardProxy')
 
     await selector.get('.select-trigger').trigger('click')
-    expect(selector.findAll('[role="option"]')).toHaveLength(4)
+    expect(selector.findAll('[role="option"]')).toHaveLength(2)
     expect(selector.text()).toContain('myResources.proxyEditor.xrayShare')
-    expect(selector.text()).toContain('myResources.proxyEditor.providerSubscription')
-    expect(selector.text()).toContain('myResources.proxyEditor.nodeConfig')
+
+    await wrapper.get('[data-test="proxy-jump-sources"]').trigger('click')
+    expect(wrapper.emitted('open-sources')).toHaveLength(1)
   })
 
   it('shows live batch validity and duplicate statistics', async () => {

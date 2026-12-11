@@ -52,14 +52,10 @@ describe('MyResourcesView responsive localization', () => {
     expect(qualityAction).toBeLessThan(proxyEditAction)
   })
 
-  it('constrains every resource dialog to the viewport with an internal scroll area', () => {
-    const compactConstraints = source.match(/max-h-\[calc\(100dvh-1rem\)\]/g) || []
-    const wideConstraints = source.match(/sm:max-h-\[calc\(100dvh-2rem\)\]/g) || []
-    // The source manager moved from an inline modal to the shared BaseDialog.
-    // Its viewport and fixed-footer constraints now come from global styles.
-    expect(compactConstraints.length).toBeGreaterThanOrEqual(8)
-    expect(wideConstraints).toHaveLength(compactConstraints.length)
-    expect((source.match(/overscroll-contain/g) || []).length).toBeGreaterThanOrEqual(compactConstraints.length)
+  it('delegates all resource dialogs and confirmations to shared BaseDialog and ConfirmDialog', () => {
+    expect((source.match(/<BaseDialog/g) || []).length).toBeGreaterThanOrEqual(8)
+    expect(source).toContain('<ConfirmDialog')
+    expect(source).not.toContain('window.confirm')
     expect(proxySourcesSource).toContain('<BaseDialog')
     expect(proxySourcesSource).toContain('<template #footer>')
     expect(globalStyles).toContain('max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)]')
@@ -163,7 +159,9 @@ describe('MyResourcesView responsive localization', () => {
 
   it('uses project Select controls and proxy-specific filters', () => {
     expect((source.match(/<Select/g) || []).length).toBeGreaterThan(10)
-    expect((source.match(/<select[^>]+multiple/g) || []).length).toBeGreaterThanOrEqual(3)
+    expect(source).not.toMatch(/<select[^>]+multiple/i)
+    expect(source).toContain('<DateRangePicker')
+    expect(source).toContain('<ClearableSearchInput')
     expect(source).toContain('<MyProxyEditorDialog')
     expect(proxyEditorSource).toContain('<BaseDialog')
     expect(proxyEditorSource).toContain('width="normal"')

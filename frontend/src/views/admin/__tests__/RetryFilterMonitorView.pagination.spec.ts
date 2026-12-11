@@ -73,7 +73,7 @@ describe('retry filter monitor pagination', () => {
   it.each([
     { name: 'standard', options: [10, 20, 50, 100], defaultSize: 20 },
     { name: 'larger than the monitor API limit', options: [500, 1000], defaultSize: 500 }
-  ])('preserves 30 rows per page with $name global options', async ({ options, defaultSize }) => {
+  ])('starts at 30 rows per page, shows page-size selector, and clamps oversized selections with $name global options', async ({ options, defaultSize }) => {
     window.__APP_CONFIG__ = {
       table_default_page_size: defaultSize,
       table_page_size_options: options
@@ -82,11 +82,15 @@ describe('retry filter monitor pagination', () => {
     await flushPromises()
 
     expect(listMonitor).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, page_size: 30 }))
-    expect(wrapper.find('.page-size-select').exists()).toBe(false)
+    expect(wrapper.find('.page-size-select').exists()).toBe(true)
 
     await wrapper.get('button[aria-label="pagination.next"]').trigger('click')
     await flushPromises()
     expect(listMonitor).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: 30 }))
+
+    wrapper.getComponent({ name: 'Pagination' }).vm.$emit('update:pageSize', 500)
+    await flushPromises()
+    expect(listMonitor).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, page_size: 100 }))
   })
 
   it.each(['success', 'failure'])('keeps reset results when an older page request ends with %s', async (outcome) => {
@@ -138,7 +142,7 @@ describe('retry filter monitor pagination', () => {
     expect(wrapper.getComponent(DataTable).props()).toMatchObject({ data: initialItems, loading: true })
     expect(wrapper.get('section[aria-busy]').attributes('aria-busy')).toBe('true')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(wrapper.findAll('button').find(button => button.text() === 'common.search')!.attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('button').find(button => button.text() === 'common.refresh')!.attributes('disabled')).toBeDefined()
 
     const resetResult = monitorResponse(1, 'reset:1', 45)
     newer.resolve(resetResult)

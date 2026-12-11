@@ -1452,8 +1452,11 @@ func (h *MyResourceHandler) AssignSubscription(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if _, hasUserID := payload["user_id"]; hasUserID {
+		response.BadRequest(c, "assigning by user_id is disabled; provide exact email instead")
+		return
+	}
 	item, err := h.userResourceService.AssignSubscription(c.Request.Context(), userID, service.UserSubscriptionAssignInput{
-		UserID:       int64FromAny(payload["user_id"]),
 		Email:        stringValue(payload["email"]),
 		GroupID:      int64FromAny(payload["group_id"]),
 		ValidityDays: intFromAny(payload["validity_days"]),
@@ -1475,8 +1478,11 @@ func (h *MyResourceHandler) BulkAssignSubscription(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if _, hasUserIDs := payload["user_ids"]; hasUserIDs {
+		response.BadRequest(c, "bulk assigning by user_ids is disabled; provide exact emails instead")
+		return
+	}
 	result, err := h.userResourceService.BulkAssignSubscription(c.Request.Context(), userID, service.UserSubscriptionBulkAssignInput{
-		UserIDs:      int64SliceFromAny(payload["user_ids"]),
 		Emails:       stringSliceFromAny(payload["emails"]),
 		GroupID:      int64FromAny(payload["group_id"]),
 		ValidityDays: intFromAny(payload["validity_days"]),

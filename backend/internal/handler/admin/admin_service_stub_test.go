@@ -79,12 +79,13 @@ type stubAdminService struct {
 		calls     int
 	}
 	lastListRedeemCodes struct {
-		codeType  string
-		status    string
-		search    string
-		sortBy    string
-		sortOrder string
-		calls     int
+		codeType   string
+		status     string
+		search     string
+		ownerScope string
+		sortBy     string
+		sortOrder  string
+		calls      int
 	}
 	mu sync.Mutex
 }
@@ -740,6 +741,18 @@ func (s *stubAdminService) ListRedeemCodes(ctx context.Context, page, pageSize i
 	s.lastListRedeemCodes.codeType = codeType
 	s.lastListRedeemCodes.status = status
 	s.lastListRedeemCodes.search = search
+	s.lastListRedeemCodes.ownerScope = ""
+	s.lastListRedeemCodes.sortBy = sortBy
+	s.lastListRedeemCodes.sortOrder = sortOrder
+	s.lastListRedeemCodes.calls++
+	return s.redeems, int64(len(s.redeems)), nil
+}
+
+func (s *stubAdminService) ListRedeemCodesByOwnerScope(ctx context.Context, page, pageSize int, codeType, status, search, ownerScope, sortBy, sortOrder string) ([]service.RedeemCode, int64, error) {
+	s.lastListRedeemCodes.codeType = codeType
+	s.lastListRedeemCodes.status = status
+	s.lastListRedeemCodes.search = search
+	s.lastListRedeemCodes.ownerScope = ownerScope
 	s.lastListRedeemCodes.sortBy = sortBy
 	s.lastListRedeemCodes.sortOrder = sortOrder
 	s.lastListRedeemCodes.calls++

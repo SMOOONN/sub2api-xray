@@ -96,8 +96,22 @@ func (h *RedeemHandler) List(c *gin.Context) {
 	if len(search) > 100 {
 		search = search[:100]
 	}
+	ownerScope, err := service.NormalizeResourceOwnerScope(c.Query("owner_scope"))
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 
-	codes, total, err := h.adminService.ListRedeemCodes(c.Request.Context(), page, pageSize, codeType, status, search, sortBy, sortOrder)
+	var codes []service.RedeemCode
+	var total int64
+	if ownerScope == "" {
+		codes, total, err = h.adminService.ListRedeemCodes(c.Request.Context(), page, pageSize, codeType, status, search, sortBy, sortOrder)
+	} else if scoped, ok := h.adminService.(redeemCodeOwnerScopeLister); ok {
+		codes, total, err = scoped.ListRedeemCodesByOwnerScope(c.Request.Context(), page, pageSize, codeType, status, search, ownerScope, sortBy, sortOrder)
+	} else {
+		response.InternalError(c, "Resource owner filter is not available")
+		return
+	}
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -406,9 +420,22 @@ func (h *RedeemHandler) Export(c *gin.Context) {
 	if len(search) > 100 {
 		search = search[:100]
 	}
+	ownerScope, err := service.NormalizeResourceOwnerScope(c.Query("owner_scope"))
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
 
 	// Get all codes without pagination (use large page size)
-	codes, _, err := h.adminService.ListRedeemCodes(c.Request.Context(), 1, 10000, codeType, status, search, sortBy, sortOrder)
+	var codes []service.RedeemCode
+	if ownerScope == "" {
+		codes, _, err = h.adminService.ListRedeemCodes(c.Request.Context(), 1, 10000, codeType, status, search, sortBy, sortOrder)
+	} else if scoped, ok := h.adminService.(redeemCodeOwnerScopeLister); ok {
+		codes, _, err = scoped.ListRedeemCodesByOwnerScope(c.Request.Context(), 1, 10000, codeType, status, search, ownerScope, sortBy, sortOrder)
+	} else {
+		response.InternalError(c, "Resource owner filter is not available")
+		return
+	}
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
