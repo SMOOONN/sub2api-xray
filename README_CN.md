@@ -38,7 +38,7 @@ Sub2API Xray 是 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的持续维护�
 
 ## 当前版本
 
-当前正式版本为 **0.2.28-xray8**，基于官方 v0.2.28，更新了用户资源池、代理管理、重试过滤器和订阅名额分发。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
+当前正式版本为 **0.2.29-xray8**，基于官方 v0.2.29，同步了 OpenAI GPT-6.3 Astra、自定义中转计费与自动重置额度窗口更新，并补齐用户私有账号扩展校验。安装器与在线更新使用 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray)。
 
 ## ⚠️ 重要提醒
 

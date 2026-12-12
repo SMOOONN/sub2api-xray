@@ -434,9 +434,37 @@ func (s *UserResourceService) normalizeAndValidateAccountPayload(ctx context.Con
 		if err := ValidateQuotaResetConfig(extra); err != nil {
 			return invalidUserResourceField("extra", err.Error())
 		}
+		extra = stripOpenAIAutoResetCreditManagedExtra(extra, true)
+		var err error
+		extra, err = normalizeOpenAIIgnoreDefaultServiceTierDowngradeExtra(platform, accountType, extra)
+		if err != nil {
+			return invalidUserResourceField("extra", err.Error())
+		}
+		extra, err = normalizeOpenAIAutoResetCreditExtra(platform, accountType, false, extra)
+		if err != nil {
+			return invalidUserResourceField("extra", err.Error())
+		}
+		if platform == PlatformOpenAI && accountType == AccountTypeAPIKey && extra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+			if err := validateOpenAITierEndpoint(userResourceMap(state["credentials"])); err != nil {
+				return invalidUserResourceField("extra", err.Error())
+			}
+		}
 		ComputeQuotaResetAt(extra)
 		NormalizeFixedQuotaWindows(extra)
 		payload["extra"] = extra
+		state["extra"] = extra
+	} else if existingExtra := userResourceMap(existing["extra"]); existingExtra != nil && existingExtra[OpenAIIgnoreDefaultServiceTierDowngradeExtraKey] == true {
+		if platform != PlatformOpenAI || accountType != AccountTypeAPIKey || validateOpenAITierEndpoint(userResourceMap(state["credentials"])) != nil {
+			cleaned := make(map[string]any, len(existingExtra))
+			for key, value := range existingExtra {
+				if key == OpenAIIgnoreDefaultServiceTierDowngradeExtraKey {
+					continue
+				}
+				cleaned[key] = value
+			}
+			payload["extra"] = cleaned
+			state["extra"] = cleaned
+		}
 	}
 	if err := validateUserOwnedAccountURLs(ctx, state); err != nil {
 		return err
