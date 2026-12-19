@@ -80,7 +80,12 @@ func TestUserResourceNewPlatformModelPreviewKeepsOwnerPolicy(t *testing.T) {
 			})
 			require.NoError(t, err)
 			require.Equal(t, []string{"supported-model"}, models)
-			require.Equal(t, 1, upstream.calls)
+			expectedCalls := 1
+			if platform == PlatformCline {
+				// Official Cline model discovery also fetches recommended-models.
+				expectedCalls = 2
+			}
+			require.Equal(t, expectedCalls, upstream.calls)
 			require.True(t, upstream.publicOnly)
 		})
 	}

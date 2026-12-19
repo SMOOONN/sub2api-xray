@@ -14,7 +14,7 @@ export default {
     replaceBindingsTitle: '替换应用关系？', replaceBindingsHint: '所选对象或全局默认已使用其他规则集，或现有绑定未能确认。保存将以当前选择替换应用关系，请确认后继续。', confirmReplaceBindings: '确认并保存',
     title: '重试过滤器', manageTitle: '过滤规则管理', monitorTitle: '重试监控', manageDescription: '在一个工作区内创建规则集、调整规则顺序，并将规则集分配给账号或分组。', monitorDescription: '查看重试过滤命中、空流、账号切换和终止请求。', manageLink: '过滤规则管理', monitorLink: '重试监控',
     description: '通过可复用预设分类上游失败，并选择后续重试动作。', settings: '系统设置',
-    limitsTitle: 'v1 生效范围与限制', scopeLimit: '仅对开启池模式的 API Key 与 Bedrock 账号生效。即使网关链路已覆盖，OAuth 账号也不在 v1 范围内。', wsLimit: 'WebSocket 同账号重试要求 HTTP 429 且上游提供重试截止窗口；规则无法绕过此前置条件。', breakerLimit: 'Alpha Search 与 Images 链路命中切换账号动作时，仍可能向熔断器上报一次失败。',
+    limitsTitle: '生效范围与限制', scopeLimit: '仅对开启池模式的 API Key 与 Bedrock 账号生效。即使网关链路已覆盖，OAuth 账号也不在生效范围内。', wsLimit: 'WebSocket 同账号重试要求 HTTP 429 且上游提供重试截止窗口；规则无法绕过此前置条件。', breakerLimit: 'Alpha Search 与 Images 链路命中切换账号动作时，仍可能向熔断器上报一次失败。',
     guide: {
       open: '说明', title: '重试过滤器使用说明', progress: '第 {current} / {total} 条',
       previous: '上一条', next: '下一条', dismiss: '关闭', finish: '我知道了',

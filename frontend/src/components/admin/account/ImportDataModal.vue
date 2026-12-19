@@ -102,9 +102,11 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import type { AdminDataImportResult, AdminDataPayload } from '@/types'
+import type { AccountResourceScope } from '@/utils/accountProxyScope'
 
 interface Props {
   show: boolean
+  scope?: AccountResourceScope
 }
 
 interface Emits {
@@ -112,7 +114,7 @@ interface Emits {
   (e: 'imported'): void
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), { scope: 'admin' })
 const emit = defineEmits<Emits>()
 
 const { t } = useI18n()
@@ -266,7 +268,35 @@ const mergeDataPayloads = (payloads: AdminDataPayload[]): AdminDataPayload => {
   }
 }
 
+const importUserData = async (payloads: AdminDataPayload[]): Promise<AdminDataImportResult> => {
+  const { myResourcesApi } = await import('@/api/myResources')
+  const summary: AdminDataImportResult = {
+    proxy_created: 0, proxy_reused: 0, proxy_failed: 0,
+    account_created: 0, account_failed: 0, errors: []
+  }
+  // Private exports identify proxies by ID. Import each file separately so
+  // repeated source IDs in different exports cannot rebind another file's accounts.
+  result.value = summary
+  for (const payload of payloads) {
+    const imported = await myResourcesApi.accounts.import(payload)
+    summary.proxy_created += imported.proxy_created_count
+    summary.proxy_failed += imported.proxy_failed_count
+    summary.account_created += imported.created_count
+    summary.account_failed += imported.failed_count - imported.proxy_failed_count
+    summary.errors!.push(...imported.errors.map(message => ({
+      kind: message.startsWith('proxy ') ? 'proxy' as const : 'account' as const,
+      message
+    })))
+    if (imported.created_count > 0 || imported.proxy_created_count > 0) {
+      hasCreatedData.value = true
+    }
+    result.value = { ...summary }
+  }
+  return summary
+}
+
 const handleImport = async () => {
+  if (importing.value) return
   if (files.value.length === 0) {
     appStore.showError(t('admin.accounts.dataImportSelectFile'))
     return
@@ -291,12 +321,12 @@ const handleImport = async () => {
       }
       dataPayloads.push(parsed)
     }
-    const dataPayload = mergeDataPayloads(dataPayloads)
-
-    const res = await adminAPI.accounts.importData({
-      data: dataPayload,
-      skip_default_group_bind: true
-    })
+    const res = props.scope === 'user'
+      ? await importUserData(dataPayloads)
+      : await adminAPI.accounts.importData({
+        data: mergeDataPayloads(dataPayloads),
+        skip_default_group_bind: true
+      })
 
     result.value = res
 

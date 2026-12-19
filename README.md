@@ -38,7 +38,7 @@ The user resource workspace is controlled by `enable_user_resources` and is disa
 
 ## Current Version
 
-The current release is **0.2.29-xray8**, based on upstream v0.2.29. It syncs OpenAI GPT-6.3 Astra, relay billing and auto-reset window updates, and aligns user-owned account extra validation. Installers and updates use [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray).
+The current release is **0.2.30-xray8**, based on upstream v0.2.30. It syncs video reading, gateway scheduling and billing fixes, and aligns the private account import dialog. Installers and updates use [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray).
 
 ## ⚠️ Important Notice
 

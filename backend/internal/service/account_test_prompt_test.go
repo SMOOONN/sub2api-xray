@@ -38,6 +38,29 @@ func TestCreateTestPayloadUsesDefaultAndCustomPrompt(t *testing.T) {
 	}
 }
 
+func TestClaudeAccountProbePreservesCustomPrompt(t *testing.T) {
+	for _, baseURL := range []string{"https://api.anthropic.com", "https://relay.example.com"} {
+		t.Run(baseURL, func(t *testing.T) {
+			account := &Account{Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: map[string]any{"base_url": baseURL}}
+			payload, err := createClaudeAccountTestPayload(account, "claude-sonnet-4-6", "  Reply with pong  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shouldUseStandardAnthropicAPIKeyProbe(account) {
+				messages, ok := payload["messages"].([]map[string]any)
+				if !ok || len(messages) == 0 {
+					t.Fatalf("unexpected standard probe messages: %#v", payload["messages"])
+				}
+				if messages[0]["content"] != "Reply with pong" {
+					t.Fatalf("custom standard probe prompt was not preserved: %#v", messages)
+				}
+			} else if got := claudeTestPayloadPrompt(t, payload); got != "Reply with pong" {
+				t.Fatalf("custom relay probe prompt was not preserved: %q", got)
+			}
+		})
+	}
+}
+
 func TestBuildGrokManualTestBodyUsesCustomPrompt(t *testing.T) {
 	body, err := buildGrokManualTestBody("grok-4", "Reply with pong")
 	if err != nil {

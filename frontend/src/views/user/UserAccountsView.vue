@@ -71,15 +71,6 @@
                     <span class="flex-1 text-left">{{ selectedIds.length ? t('admin.accounts.dataExportSelected') : t('admin.accounts.dataExport') }}</span>
                     <span v-if="selectedIds.length" class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">{{ selectedIds.length }}</span>
                   </button>
-                  <button class="account-tools-menu-item" @click="openCodexSession">
-                    <span class="account-tools-menu-icon bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300"><Icon name="upload" size="sm" /></span>
-                    <span class="flex-1 text-left">{{ mr('actions.codexSession') }}</span>
-                  </button>
-                  <button class="account-tools-menu-item" @click="openCodexPAT">
-                    <span class="account-tools-menu-icon bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300"><Icon name="key" size="sm" /></span>
-                    <span class="flex-1 text-left">{{ mr('actions.codexPat') }}</span>
-                  </button>
-
                   <div class="my-2 border-t border-gray-100 dark:border-gray-700"></div>
                   <div class="flex items-center justify-between px-2 py-2 text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
                     <span>{{ t('admin.accounts.viewColumns') }}</span>
@@ -208,16 +199,12 @@
       @close="closeAccountTest"
     />
 
-    <BaseDialog :show="textDialogOpen" :title="textDialogTitle" width="wide" @close="closeTextDialog">
-      <form id="user-account-text-dialog" class="space-y-3" @submit.prevent="submitTextDialog">
-        <textarea v-model="textDialogValue" class="input min-h-72 resize-y font-mono text-xs" spellcheck="false"></textarea>
-        <div v-if="dialogError" class="rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{{ dialogError }}</div>
-      </form>
-      <template #footer>
-        <button type="button" class="btn btn-secondary" :disabled="saving" @click="closeTextDialog">{{ t('common.cancel') }}</button>
-        <button type="submit" form="user-account-text-dialog" class="btn btn-primary" :disabled="saving">{{ t('common.save') }}</button>
-      </template>
-    </BaseDialog>
+    <ImportDataModal
+      scope="user"
+      :show="showImport"
+      @close="showImport = false"
+      @imported="handleDataImported"
+    />
 
     <BaseDialog :show="batchOpen" :title="mr('batch.editAccounts')" width="normal" @close="batchOpen = false">
       <form id="user-account-batch-edit" class="space-y-5" @submit.prevent="submitBatchEdit">
@@ -253,6 +240,7 @@ import { myResourcesApi, type ResourceItem } from '@/api/myResources'
 import { AccountTestModal, CreateAccountModal, EditAccountModal } from '@/components/account'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import AccountStatusIndicator from '@/components/account/AccountStatusIndicator.vue'
+import ImportDataModal from '@/components/admin/account/ImportDataModal.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -305,11 +293,7 @@ const deleteDialogOpen = ref(false)
 const deletingAccount = ref<ResourceItem | null>(null)
 const rowMenu = reactive<{ show: boolean; account: Account | null; position: { top: number; left: number } | null }>({ show: false, account: null, position: null })
 
-const textDialogOpen = ref(false)
-const textDialogMode = ref<'import' | 'codex-session' | 'codex-pat'>('import')
-const textDialogValue = ref('')
-const dialogError = ref('')
-const textDialogTitle = computed(() => textDialogMode.value === 'import' ? mr('actions.import') : textDialogMode.value === 'codex-session' ? mr('actions.codexSession') : mr('actions.codexPat'))
+const showImport = ref(false)
 const batchOpen = ref(false)
 const batchForm = reactive({ status: 'active', priority: 50, notes: '' })
 
@@ -511,48 +495,13 @@ async function submitBatchEdit() {
 }
 
 function openImport() {
-  textDialogMode.value = 'import'
-  textDialogValue.value = JSON.stringify({ accounts: [], proxies: [] }, null, 2)
-  openTextDialog()
-}
-
-function openCodexSession() {
-  textDialogMode.value = 'codex-session'
-  textDialogValue.value = ''
-  openTextDialog()
-}
-
-function openCodexPAT() {
-  textDialogMode.value = 'codex-pat'
-  textDialogValue.value = ''
-  openTextDialog()
-}
-
-function openTextDialog() {
-  dialogError.value = ''
-  textDialogOpen.value = true
+  showImport.value = true
   showTools.value = false
 }
 
-function closeTextDialog() {
-  textDialogOpen.value = false
-  dialogError.value = ''
-}
-
-async function submitTextDialog() {
-  saving.value = true
-  dialogError.value = ''
-  try {
-    if (textDialogMode.value === 'import') await myResourcesApi.accounts.import(JSON.parse(textDialogValue.value))
-    else if (textDialogMode.value === 'codex-session') await myResourcesApi.accounts.importCodexSessions({ content: textDialogValue.value })
-    else await myResourcesApi.accounts.importCodexPAT({ access_token: textDialogValue.value })
-    closeTextDialog()
-    await reload()
-  } catch (error) {
-    dialogError.value = extractApiErrorMessage(error, mr('messages.importFailed'))
-  } finally {
-    saving.value = false
-  }
+async function handleDataImported() {
+  showImport.value = false
+  await Promise.all([loadReferences(), reload()])
 }
 
 async function exportAccounts() {

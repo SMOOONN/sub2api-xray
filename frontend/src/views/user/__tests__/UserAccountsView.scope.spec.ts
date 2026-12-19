@@ -21,7 +21,8 @@ describe('UserAccountsView user scope and admin-equivalent experience', () => {
     expect(source).toContain('<CreateAccountModal')
     expect(source).toContain('<EditAccountModal')
     expect(source).toContain('<AccountTestModal')
-    expect(source.match(/scope="user"/g)).toHaveLength(3)
+    expect(source).toContain('<ImportDataModal')
+    expect(source.match(/scope="user"/g)).toHaveLength(4)
     expect(source).toContain('<BaseDialog')
   })
 
@@ -39,7 +40,7 @@ describe('UserAccountsView user scope and admin-equivalent experience', () => {
   })
 
   it('supports the expected user account data and batch operations', () => {
-    for (const operation of ['export', 'import', 'importCodexSessions', 'importCodexPAT', 'batchUpdate', 'refresh', 'clearError', 'setSchedulable']) {
+    for (const operation of ['export', 'batchUpdate', 'refresh', 'clearError', 'setSchedulable']) {
       expect(source).toContain(`myResourcesApi.accounts.${operation}`)
     }
   })

@@ -9,6 +9,15 @@ export interface ResourcePage<T = Record<string, any>> {
   pages: number
 }
 
+export interface UserAccountImportResult {
+  created: ResourceItem[]
+  errors: string[]
+  created_count: number
+  failed_count: number
+  proxy_created_count: number
+  proxy_failed_count: number
+}
+
 export interface ResourceListParams {
   page?: number
   page_size?: number
@@ -148,7 +157,7 @@ export const myResourcesApi = {
     update: async (id: number, payload: ResourceItem) => (await apiClient.put<ResourceItem>(`/my/accounts/${id}`, payload)).data,
     delete: async (id: number) => (await apiClient.delete(`/my/accounts/${id}`)).data,
     export: async (params?: { ids?: number[]; include_proxies?: boolean }) => (await apiClient.get('/my/accounts/export', { params: { ...params, ids: params?.ids?.join(',') } })).data,
-    import: async (payload: ResourceItem) => (await apiClient.post('/my/accounts/import', payload)).data,
+    import: async (payload: ResourceItem) => (await apiClient.post<UserAccountImportResult>('/my/accounts/import', payload)).data,
     importCodexSessions: async (payload: ResourceItem) => (await apiClient.post('/my/accounts/import/codex-session', payload)).data,
     importCodexPAT: async (payload: ResourceItem) => (await apiClient.post<ResourceItem>('/my/accounts/import/codex-pat', payload)).data,
     batchUpdate: async (ids: number[], fields: ResourceItem) => (await apiClient.post('/my/accounts/batch-update', { ids, fields })).data,

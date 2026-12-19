@@ -615,10 +615,12 @@ type ProxyImportResult struct {
 }
 
 type UserAccountImportResult struct {
-	Created      []map[string]any `json:"created"`
-	Errors       []string         `json:"errors"`
-	CreatedCount int              `json:"created_count"`
-	FailedCount  int              `json:"failed_count"`
+	Created           []map[string]any `json:"created"`
+	Errors            []string         `json:"errors"`
+	CreatedCount      int              `json:"created_count"`
+	FailedCount       int              `json:"failed_count"`
+	ProxyCreatedCount int              `json:"proxy_created_count"`
+	ProxyFailedCount  int              `json:"proxy_failed_count"`
 }
 
 type ProxySourceSyncResult struct {
@@ -1885,12 +1887,14 @@ func (s *UserResourceService) ImportAccounts(ctx context.Context, ownerID int64,
 		if err != nil {
 			result.Errors = append(result.Errors, fmt.Sprintf("proxy %d: %v", i+1, err))
 			result.FailedCount++
+			result.ProxyFailedCount++
 			continue
 		}
 		if oldID > 0 {
 			proxyIDMap[oldID] = urToInt64(created["id"])
 		}
 		createdProxyIDs = append(createdProxyIDs, urToInt64(created["id"]))
+		result.ProxyCreatedCount++
 	}
 	s.enqueueImportedProxyQualityChecks(ownerID, createdProxyIDs)
 
