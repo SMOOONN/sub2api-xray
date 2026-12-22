@@ -2,183 +2,193 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div class="space-y-3">
-          <div class="flex flex-wrap items-center gap-3">
-            <!-- Left: Search + Core Filters -->
-            <div class="relative w-full sm:w-64">
-              <Icon
-                name="search"
-                size="md"
-                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-              />
-              <input
-                v-model="searchQuery"
-                type="text"
-                data-test="admin-proxy-search-input"
-                :placeholder="t('admin.proxies.searchProxies')"
-                class="input pl-10"
-                :class="searchQuery ? 'pr-8' : ''"
-                @input="handleSearch"
-              />
-              <button
-                v-if="searchQuery"
-                type="button"
-                class="absolute inset-y-0 right-1.5 my-auto flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-200"
-                :aria-label="t('common.reset')"
-                @click="clearSearchQuery"
-              >
-                <Icon name="x" size="xs" />
-              </button>
-            </div>
-
-            <div class="w-full sm:w-40">
-              <Select
-                v-model="filters.protocol"
-                :options="protocolOptions"
-                :placeholder="t('admin.proxies.allProtocols')"
-                data-test="admin-proxy-protocol-filter"
-                @change="handleFilterChange"
-              />
-            </div>
-            <div class="w-full sm:w-36">
-              <Select
-                v-model="filters.status"
-                :options="statusOptions"
-                :placeholder="t('admin.proxies.allStatus')"
-                data-test="admin-proxy-status-filter"
-                @change="handleFilterChange"
-              />
-            </div>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              data-test="admin-proxy-more-filters-button"
-              :aria-expanded="showMoreFilters"
-              @click="showMoreFilters = !showMoreFilters"
-            >
-              <Icon name="filter" size="sm" class="mr-1.5" />
-              {{ t('admin.retryFilter.moreFilters') }}
-              <span
-                v-if="activeSecondaryFilterCount > 0"
-                class="ml-1.5 rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
-              >
-                {{ activeSecondaryFilterCount }}
-              </span>
-            </button>
-
-            <!-- Right: Slimmed action buttons -->
-            <div class="flex w-full grow flex-wrap items-center justify-end gap-2 whitespace-nowrap lg:w-auto">
-              <button
-                @click="loadProxies"
-                :disabled="loading"
-                class="btn btn-secondary"
-                :title="t('common.refresh')"
-              >
-                <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary"
-                data-test="admin-proxy-source-manager-button"
-                @click="openProxySourcesModal"
-              >
-                <Icon name="cloud" size="md" class="mr-2" />
-                {{ t('admin.proxies.sourceManager') }}
-              </button>
-              <button
-                @click="handleBatchTest"
-                :disabled="batchTesting || loading"
-                class="btn btn-secondary"
-                data-test="admin-proxy-batch-test-button"
-                :title="t('admin.proxies.testConnection')"
-              >
-                <Icon name="play" size="md" class="mr-2" />
-                {{ t('admin.proxies.testConnection') }}
-              </button>
-              <button
-                @click="handleBatchQualityCheck"
-                :disabled="batchQualityChecking || loading"
-                class="btn btn-secondary"
-                data-test="admin-proxy-batch-quality-button"
-                :title="t('admin.proxies.batchQualityCheck')"
-              >
-                <Icon name="shield" size="md" class="mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
-                {{ t('admin.proxies.batchQualityCheck') }}
-              </button>
-              <button
-                v-if="selectedCount > 0"
-                @click="openBatchDelete"
-                class="btn btn-danger"
-                :title="t('admin.proxies.batchDeleteAction')"
-              >
-                <Icon name="trash" size="md" class="mr-2" />
-                {{ t('admin.proxies.batchDeleteAction') }} ({{ selectedCount }})
-              </button>
-              <div class="relative">
+        <div class="flex flex-wrap items-start gap-3">
+          <div class="w-full min-w-0 space-y-3 sm:w-auto">
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="relative w-full sm:w-64">
+                <Icon
+                  name="search"
+                  size="md"
+                  class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+                />
+                <input
+                  v-model="searchQuery"
+                  type="text"
+                  data-test="admin-proxy-search-input"
+                  :placeholder="t('admin.proxies.searchProxies')"
+                  class="input pl-10"
+                  :class="searchQuery ? 'pr-8' : ''"
+                  @input="handleSearch"
+                />
                 <button
+                  v-if="searchQuery"
                   type="button"
-                  class="btn btn-secondary"
-                  data-test="admin-proxy-more-actions-button"
-                  :aria-expanded="showMoreActionsMenu"
-                  @click.stop="showMoreActionsMenu = !showMoreActionsMenu"
+                  class="absolute inset-y-0 right-1.5 my-auto flex h-6 w-6 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-200"
+                  :aria-label="t('common.reset')"
+                  @click="clearSearchQuery"
                 >
-                  <Icon name="more" size="md" />
+                  <Icon name="x" size="xs" />
                 </button>
-                <div
-                  v-if="showMoreActionsMenu"
-                  class="absolute right-0 top-11 z-30 w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-dark-600 dark:bg-dark-800"
-                >
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
-                    @click="showMoreActionsMenu = false; showImportData = true"
-                  >
-                    <Icon name="upload" size="sm" />
-                    {{ t('admin.proxies.dataImport') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
-                    @click="showMoreActionsMenu = false; showExportDataDialog = true"
-                  >
-                    <Icon name="download" size="sm" />
-                    {{ selectedCount > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport') }}
-                  </button>
-                </div>
+              </div>
+
+              <div class="min-w-0 flex-auto basis-36 sm:w-40 sm:flex-none">
+                <Select
+                  v-model="filters.protocol"
+                  :options="protocolOptions"
+                  :placeholder="t('admin.proxies.allProtocols')"
+                  :aria-label="t('admin.proxies.protocol')"
+                  data-test="admin-proxy-protocol-filter"
+                  @change="handleFilterChange"
+                />
               </div>
               <button
-                class="btn btn-primary"
-                data-test="admin-proxy-create-button"
-                @click="showCreateModal = true"
+                type="button"
+                class="btn btn-secondary"
+                data-test="admin-proxy-more-filters-button"
+                :aria-expanded="showMoreFilters"
+                :aria-controls="moreFiltersId"
+                :aria-label="activeSecondaryFilterCount
+                  ? t('admin.retryFilter.moreFiltersActive', { count: activeSecondaryFilterCount })
+                  : t('admin.retryFilter.moreFilters')"
+                @click="showMoreFilters = !showMoreFilters"
               >
-                <Icon name="plus" size="md" class="mr-2" />
-                {{ t('admin.proxies.createProxy') }}
+                <Icon name="filter" size="sm" />
+                {{ t('admin.retryFilter.moreFilters') }}
+                <span
+                  v-if="activeSecondaryFilterCount > 0"
+                  aria-hidden="true"
+                  class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
+                >
+                  {{ activeSecondaryFilterCount }}
+                </span>
               </button>
+            </div>
+
+            <div
+              :id="moreFiltersId"
+              v-show="showMoreFilters"
+              class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-900/40"
+            >
+              <div class="w-full sm:w-36">
+                <Select
+                  v-model="filters.status"
+                  :options="statusOptions"
+                  :placeholder="t('admin.proxies.allStatus')"
+                  :aria-label="t('admin.proxies.status')"
+                  data-test="admin-proxy-status-filter"
+                  @change="handleFilterChange"
+                />
+              </div>
+              <div class="w-full sm:w-44">
+                <Select
+                  v-model="filters.owner_scope"
+                  :options="ownerScopeOptions"
+                  :placeholder="t('admin.proxies.allResourceOwners')"
+                  :aria-label="t('admin.proxies.columns.owner')"
+                  data-test="admin-proxy-owner-scope-filter"
+                  @change="handleFilterChange"
+                />
+              </div>
+              <div v-if="proxySourceFilterOptions.length > 1" class="w-full sm:w-48">
+                <Select
+                  v-model="filters.source_id"
+                  :options="proxySourceFilterOptions"
+                  :placeholder="t('admin.proxies.allSources')"
+                  :aria-label="t('myResources.actions.sources')"
+                  data-test="admin-proxy-source-filter"
+                  @change="handleFilterChange"
+                />
+              </div>
             </div>
           </div>
 
-          <div
-            v-show="showMoreFilters"
-            class="flex flex-wrap items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-900/40"
-          >
-            <div class="w-full sm:w-44">
-              <Select
-                v-model="filters.owner_scope"
-                :options="ownerScopeOptions"
-                :placeholder="t('admin.proxies.allResourceOwners')"
-                data-test="admin-proxy-owner-scope-filter"
-                @change="handleFilterChange"
-              />
+          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+            <button
+              @click="loadProxies"
+              :disabled="loading"
+              class="btn btn-secondary"
+              :title="t('common.refresh')"
+            >
+              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              data-test="admin-proxy-source-manager-button"
+              @click="openProxySourcesModal"
+            >
+              <Icon name="cloud" size="md" class="mr-2" />
+              {{ t('admin.proxies.sourceManager') }}
+            </button>
+            <button
+              @click="handleBatchTest"
+              :disabled="batchTesting || loading"
+              class="btn btn-secondary"
+              data-test="admin-proxy-batch-test-button"
+              :title="t('admin.proxies.testConnection')"
+            >
+              <Icon name="play" size="md" class="mr-2" />
+              {{ t('admin.proxies.testConnection') }}
+            </button>
+            <button
+              @click="handleBatchQualityCheck"
+              :disabled="batchQualityChecking || loading"
+              class="btn btn-secondary"
+              data-test="admin-proxy-batch-quality-button"
+              :title="t('admin.proxies.batchQualityCheck')"
+            >
+              <Icon name="shield" size="md" class="mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
+              {{ t('admin.proxies.batchQualityCheck') }}
+            </button>
+            <button
+              v-if="selectedCount > 0"
+              @click="openBatchDelete"
+              class="btn btn-danger"
+              :title="t('admin.proxies.batchDeleteAction')"
+            >
+              <Icon name="trash" size="md" class="mr-2" />
+              {{ t('admin.proxies.batchDeleteAction') }} ({{ selectedCount }})
+            </button>
+            <div class="relative">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-test="admin-proxy-more-actions-button"
+                :aria-expanded="showMoreActionsMenu"
+                @click.stop="showMoreActionsMenu = !showMoreActionsMenu"
+              >
+                <Icon name="more" size="md" />
+              </button>
+              <div
+                v-if="showMoreActionsMenu"
+                class="absolute right-0 top-11 z-30 w-44 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+              >
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                  @click="showMoreActionsMenu = false; showImportData = true"
+                >
+                  <Icon name="upload" size="sm" />
+                  {{ t('admin.proxies.dataImport') }}
+                </button>
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                  @click="showMoreActionsMenu = false; showExportDataDialog = true"
+                >
+                  <Icon name="download" size="sm" />
+                  {{ selectedCount > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport') }}
+                </button>
+              </div>
             </div>
-            <div v-if="proxySourceFilterOptions.length > 1" class="w-full sm:w-48">
-              <Select
-                v-model="filters.source_id"
-                :options="proxySourceFilterOptions"
-                :placeholder="t('admin.proxies.allSources')"
-                data-test="admin-proxy-source-filter"
-                @change="handleFilterChange"
-              />
-            </div>
+            <button
+              class="btn btn-primary"
+              data-test="admin-proxy-create-button"
+              @click="showCreateModal = true"
+            >
+              <Icon name="plus" size="md" class="mr-2" />
+              {{ t('admin.proxies.createProxy') }}
+            </button>
           </div>
         </div>
       </template>
@@ -1488,7 +1498,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -1638,9 +1648,10 @@ const editPasswordVisible = ref(false)
 const editPasswordDirty = ref(false)
 const showImportData = ref(false)
 const showMoreFilters = ref(false)
+const moreFiltersId = useId()
 const showMoreActionsMenu = ref(false)
 const activeSecondaryFilterCount = computed(() =>
-  [filters.owner_scope, filters.source_id].filter((v) => v !== '' && v != null).length
+  [filters.status, filters.owner_scope, filters.source_id].filter((v) => v !== '' && v != null).length
 )
 const showDeleteDialog = ref(false)
 const showBatchDeleteDialog = ref(false)

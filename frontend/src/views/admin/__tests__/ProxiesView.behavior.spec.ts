@@ -212,7 +212,8 @@ const paginated = <T,>(items: T[], page = 1, total = items.length, pages = 1) =>
   pages,
 })
 
-const mountView = (): VueWrapper => mount(ProxiesView, {
+const mountView = (attachTo?: HTMLElement): VueWrapper => mount(ProxiesView, {
+  attachTo,
   global: {
     stubs: {
       AppLayout: { template: '<div><slot /></div>' },
@@ -345,6 +346,44 @@ describe('admin ProxiesView behavior', () => {
     wrapper.unmount()
   })
 
+  it('keeps status, owner and source together before the actions and counts them when collapsed', async () => {
+    listSources.mockResolvedValue(paginated([createProxySource(7)]))
+    const wrapper = mountView(document.body)
+    await flushPromises()
+
+    const toggle = wrapper.get('[data-test="admin-proxy-more-filters-button"]')
+    const panel = wrapper.get(`[id="${toggle.attributes('aria-controls')}"]`)
+    const refresh = wrapper.get('button[title="common.refresh"]')
+    expect(panel.element.compareDocumentPosition(refresh.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(wrapper.get('[data-test="admin-proxy-protocol-filter"]').isVisible()).toBe(true)
+    expect(toggle.find('span').exists()).toBe(false)
+    expect(panel.isVisible()).toBe(false)
+
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(panel.isVisible()).toBe(true)
+    const status = panel.get<HTMLSelectElement>('[data-test="admin-proxy-status-filter"]')
+    await status.setValue('expired')
+    expect(toggle.get('span').text()).toBe('1')
+    await panel.get('[data-test="admin-proxy-owner-scope-filter"]').setValue('system')
+    await panel.get('[data-test="admin-proxy-source-filter"]').setValue('7')
+    await flushPromises()
+    expect(listProxies.mock.lastCall?.[2]).toMatchObject({ status: 'expired', owner_scope: 'system', source_id: 7 })
+
+    listProxies.mockClear()
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(panel.isVisible()).toBe(false)
+    expect(toggle.get('span').text()).toBe('3')
+    await toggle.trigger('click')
+    expect(status.element.value).toBe('expired')
+    expect(listProxies).not.toHaveBeenCalled()
+    await status.setValue('')
+    await flushPromises()
+    expect(toggle.get('span').text()).toBe('2')
+    wrapper.unmount()
+  })
+
   it.each([
     { ownerScope: 'system', action: 'admin-proxy-batch-test-button', method: testProxy },
     { ownerScope: 'user', action: 'admin-proxy-batch-quality-button', method: checkProxyQuality },
@@ -360,8 +399,11 @@ describe('admin ProxiesView behavior', () => {
     await flushPromises()
 
     await wrapper.get('[data-test="admin-proxy-protocol-filter"]').setValue('https')
+    await wrapper.get('[data-test="admin-proxy-more-filters-button"]').trigger('click')
+    expect(wrapper.find('[data-test="admin-proxy-source-filter"]').exists()).toBe(false)
     await wrapper.get('[data-test="admin-proxy-status-filter"]').setValue('active')
     await wrapper.get('[data-test="admin-proxy-owner-scope-filter"]').setValue(ownerScope)
+    await wrapper.get('[data-test="admin-proxy-more-filters-button"]').trigger('click')
     await wrapper.get('[data-test="admin-proxy-search-input"]').setValue('needle')
     await wrapper.get('[data-test="sort-name"]').trigger('click')
     await flushPromises()
