@@ -102,7 +102,7 @@
             </div>
           </div>
 
-          <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+          <div class="flex w-full grow flex-wrap items-center justify-end gap-2 whitespace-nowrap lg:w-auto">
             <button
               @click="loadProxies"
               :disabled="loading"
