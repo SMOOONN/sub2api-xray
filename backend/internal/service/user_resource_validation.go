@@ -93,7 +93,7 @@ func (s *UserResourceService) normalizeAndValidateGroupPayload(ctx context.Conte
 	}
 	if err := normalizeNullableNonNegative(payload,
 		"daily_limit_usd", "weekly_limit_usd", "monthly_limit_usd",
-		"image_price_1k", "image_price_2k", "image_price_4k",
+		"image_price_1k", "image_price_2k", "image_price_4k", "image_price_8k",
 		"video_price_480p", "video_price_720p", "video_price_1080p",
 		"web_search_price_per_call",
 	); err != nil {

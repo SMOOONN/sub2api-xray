@@ -30,7 +30,7 @@ func TestNewPlatformOutboundRequestsApplyOwnershipNetworkPolicy(t *testing.T) {
 			invoke: func(account *Account, upstream HTTPUpstream) error {
 				svc := &GatewayService{cfg: &config.Config{}, httpUpstream: upstream}
 				body := []byte(`{"model":"jev-latest","state":"test","questions":{"test":{"type":"noul"}}}`)
-				_, err := svc.ForwardSystemOne(context.Background(), newOutboundPolicyGinContext("/v1/systemone", body), account, body)
+				_, err := svc.ForwardSystemOne(context.Background(), newOutboundPolicyGinContext("/v1/systemone", body), account, body, "jev-latest")
 				return err
 			},
 		},

@@ -119,11 +119,17 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	upstreamMsg string,
 	upstreamModel string,
 ) (*UpstreamFailoverError, *UpstreamFailoverError) {
+	if hit, _, _ := detectOpenAICyberPolicy(respBody); hit {
+		return nil, nil
+	}
+	if isClaudeSafeguardForAccount(account, resp.StatusCode, respBody, upstreamModel) {
+		return nil, nil
+	}
 	shouldFailover := s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody)
 	if account != nil && account.Platform == PlatformGrok {
 		shouldFailover = s.shouldFailoverGrokUpstreamError(resp.StatusCode, respBody)
 	}
-	candidate := s.prepareOpenAIHTTPFailure(ctx, c, account, resp, respBody, upstreamMsg, shouldFailover)
+	candidate := s.prepareOpenAIHTTPFailure(ctx, c, account, resp, respBody, upstreamMsg, shouldFailover, upstreamModel)
 	if candidate.retryFilterDecision.Actionable() && !IsResponseCommitted(c) {
 		recordRetryFilterFailure(c, account, candidate)
 		return candidate, candidate
@@ -179,13 +185,15 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	return failoverErr, candidate
 }
 
-func (s *OpenAIGatewayService) prepareOpenAIHTTPFailure(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, body []byte, message string, legacyFailover bool) *UpstreamFailoverError {
+func (s *OpenAIGatewayService) prepareOpenAIHTTPFailure(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, body []byte, message string, legacyFailover bool, models ...string) *UpstreamFailoverError {
 	candidate := s.newOpenAIAccountFailoverError(account, resp.StatusCode, resp.Header, body, message, false,
 		account != nil && account.IsPoolMode() && (account.IsPoolModeRetryableStatus(resp.StatusCode) || isOpenAITransientProcessingError(resp.StatusCode, message, body)))
 	if !legacyFailover {
 		candidate.NextAccountAction = NextAccountStop
 	}
-	prepareRetryFilterFailure(ctx, c, account, candidate)
+	if hit, _, _ := detectOpenAICyberPolicy(body); !hit && !isClaudeSafeguardForAccount(account, resp.StatusCode, body, models...) {
+		prepareRetryFilterFailure(ctx, c, account, candidate)
+	}
 	return candidate
 }
 
@@ -243,6 +251,9 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// 字段，上游 400 "The `reasoning_content` in the thinking mode must be
 	// passed back to the API"。在共用出站点补空格占位，真实明文不覆盖。
 	body = ensureDeepSeekChatReasoningPlaceholders(account, body)
+	// 百炼对 temperature ≥ 2 回 400 "'temperature' must be Float"（越界，文案
+	// 误导）；DeepSeek 系上游出站前钳进 [0, 1.99]。
+	body = clampDeepSeekChatTemperature(account, body)
 	// AI Studio rejects replayed tool calls without a Gemini thought signature.
 	body = ensureGeminiChatThoughtSignatures(account, body)
 	// Ollama Cloud 请求期定价预检（raw CC 出站）：未定价模型在任何上游 I/O 之前
@@ -401,6 +412,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 		if observer := upstreamResponseModelObserverFromContext(c); observer != nil {
 			observer.ObserveOpenAI([]byte(payload), "")
 		}
+		MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, []byte(payload), requestID)
 
 		if u := extractCCStreamUsage(payload); u != nil {
 			st.Usage = *u
@@ -521,6 +533,7 @@ func (s *OpenAIGatewayService) readCCUpstreamJSONResponse(
 	if observer := upstreamResponseModelObserverFromContext(c); observer != nil {
 		observer.ObserveOpenAI(respBody, "")
 	}
+	MarkOpenAIUpstreamSafetyEvent(c, resp.StatusCode, respBody, resp.Header.Get("x-request-id"))
 
 	usage := OpenAIUsage{}
 	if parsed, ok := extractOpenAIUsageFromJSONBytes(respBody); ok {

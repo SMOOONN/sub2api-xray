@@ -181,6 +181,7 @@ export default {
     imagePrice1k: 'Image price 1K',
     imagePrice2k: 'Image price 2K',
     imagePrice4k: 'Image price 4K',
+    imagePrice8k: 'Image price 8K',
     batchImageDiscount: 'Batch image discount',
     batchImageHold: 'Batch image hold',
     videoMultiplier: 'Video multiplier',

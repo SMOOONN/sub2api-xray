@@ -38,7 +38,7 @@ Sub2API Xray は [Sub2API](https://github.com/Wei-Shaw/sub2api) の継続的に�
 
 ## 現在のバージョン
 
-現在の正式版は **0.2.30-xray8** です。公式 v0.2.30 をベースに、動画読み取り、ゲートウェイのスケジューリングと課金修正を同期し、プライベートアカウントのインポート画面を統一しました。インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
+現在の正式版は **0.2.32-xray8** です。公式 v0.2.32 をベースに、プロセスレベルのブルーグリーン再起動、System One プロトコル拡張、Gemini Interactions、8K 画像課金（プライベートグループ対応）、上流セーフガード／安全監査およびフロントエンドのセキュリティ更新を同期しました。インストーラーと更新先は [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) です。
 
 ## ⚠️ 重要なお知らせ
 

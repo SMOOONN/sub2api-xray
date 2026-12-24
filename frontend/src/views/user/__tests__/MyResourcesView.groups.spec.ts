@@ -141,6 +141,23 @@ describe('private group editor integration', () => {
     }))
   })
 
+  it.each([
+    { value: '0.425', expected: 0.425 },
+    { value: '0', expected: 0 },
+    { value: '', expected: null },
+  ])('saves private 8K image price as $expected', async ({ value, expected }) => {
+    const group = { ...buildGroup('gemini', true), image_rate_independent: true, image_price_8k: 0.35 }
+    const wrapper = await mountGroups(group)
+    await clickButton(wrapper, 'myResources.actions.edit')
+    const priceLabel = wrapper.findAll('.fixed label').find(label => label.text() === 'myResources.fields.imagePrice8k')
+    expect(priceLabel).toBeDefined()
+    const input = priceLabel!.get<HTMLInputElement>('input')
+    expect(input.element.value).toBe('0.35')
+    await input.setValue(value)
+    await clickButton(wrapper, 'common.save')
+    expect(mocks.update).toHaveBeenCalledWith(7, expect.objectContaining({ image_price_8k: expected }))
+  })
+
   it.each(['gemini', 'antigravity', 'grok'])('defaults new %s groups to images and resets translations after cancel', async platform => {
     const wrapper = await mountGroups()
     await clickButton(wrapper, 'myResources.actions.edit')

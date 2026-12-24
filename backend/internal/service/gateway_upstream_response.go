@@ -425,9 +425,11 @@ func (s *GatewayService) handleErrorResponseWithDecision(ctx context.Context, re
 		Detail:             upstreamDetail,
 	})
 
-	// 处理上游错误，标记账号状态
+	safeguardHit := MarkClaudeSafeguardError(c, claudeAccountPlatform(account), resp.StatusCode, body, nil)
+
+	// 处理上游错误，标记账号状态（请求级 Safeguard 拦截不冷却/禁用账号，避免自定义规则误伤）
 	shouldDisable := false
-	if s.rateLimitService != nil {
+	if !safeguardHit && s.rateLimitService != nil {
 		if len(requestedModel) > 0 {
 			shouldDisable = s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, body, requestedModel[0])
 		} else {
@@ -1005,6 +1007,7 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			if bytes.Contains(dataLineBytes, sseModelFieldBytes) {
 				observer.ObserveAnthropic(dataLineBytes)
 			}
+			MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), dataLineBytes, usage)
 			if strings.EqualFold(eventName, "message_stop") || bytes.Contains(dataLineBytes, sseMessageStopValueBytes) {
 				if anthropicStreamEventIsTerminal(eventName, dataLine) {
 					sawTerminalEvent = true
@@ -1034,17 +1037,20 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 			sawStreamError = true
 		}
 		if eventType == "error" && !semanticOutputSeen && ctx.Err() == nil {
-			candidate := newRetryFilterStreamCandidate(resp.Header, []byte(dataLine), "", "upstream stream error")
-			candidate.StatusCode = openAIStreamFailureStatus([]byte(dataLine), extractUpstreamErrorMessage([]byte(dataLine)))
-			decision := prepareRetryFilterFailure(ctx, c, account, candidate)
-			if decision != nil {
-				recordRetryFilterFailure(c, account, candidate)
-			}
-			if decision.Actionable() {
-				return nil, dataLine, nil, candidate
+			if hit, _, _ := DetectClaudeSafeguardError(http.StatusOK, dataLineBytes); !hit {
+				candidate := newRetryFilterStreamCandidate(resp.Header, []byte(dataLine), "", "upstream stream error")
+				candidate.StatusCode = openAIStreamFailureStatus([]byte(dataLine), extractUpstreamErrorMessage([]byte(dataLine)))
+				decision := prepareRetryFilterFailure(ctx, c, account, candidate)
+				if decision != nil {
+					recordRetryFilterFailure(c, account, candidate)
+				}
+				if decision.Actionable() {
+					return nil, dataLine, nil, candidate
+				}
 			}
 		}
 		observer.ObserveAnthropic([]byte(dataLine))
+		MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), dataLineBytes, usage)
 		if eventName == "" {
 			eventName = eventType
 		}
@@ -1368,16 +1374,18 @@ func (s *GatewayService) handleStreamingResponse(ctx context.Context, resp *http
 					}
 					var streamErr *sseStreamErrorEventError
 					if errors.As(err, &streamErr) && !semanticOutputSeen && ctx.Err() == nil {
-						candidate := newRetryFilterStreamCandidate(resp.Header, []byte(streamErr.RawData), "", "upstream stream error")
-						candidate.StatusCode = http.StatusForbidden
-						if gjson.GetBytes(candidate.ResponseBody, "error.type").String() == "overloaded_error" {
-							candidate.StatusCode = 529
+						if hit, _, _ := DetectClaudeSafeguardError(http.StatusOK, []byte(streamErr.RawData)); !hit {
+							candidate := newRetryFilterStreamCandidate(resp.Header, []byte(streamErr.RawData), "", "upstream stream error")
+							candidate.StatusCode = http.StatusForbidden
+							if gjson.GetBytes(candidate.ResponseBody, "error.type").String() == "overloaded_error" {
+								candidate.StatusCode = 529
+							}
+							if decision := prepareRetryFilterFailure(ctx, c, account, candidate); decision.Actionable() {
+								recordRetryFilterFailure(c, account, candidate)
+								return nil, candidate
+							}
+							streamErr.retryFilterCandidate = candidate
 						}
-						if decision := prepareRetryFilterFailure(ctx, c, account, candidate); decision.Actionable() {
-							recordRetryFilterFailure(c, account, candidate)
-							return nil, candidate
-						}
-						streamErr.retryFilterCandidate = candidate
 					}
 					if stageErr := commitStage(); stageErr != nil {
 						return nil, stageErr
@@ -1793,6 +1801,7 @@ func (s *GatewayService) handleNonStreamingResponse(ctx context.Context, resp *h
 
 	mergeRawAnthropicCacheCreationUsage(gjson.GetBytes(body, "usage"), &response.Usage)
 	normalizeAnthropicCompatiblePromptUsage(gjson.GetBytes(body, "usage"), &response.Usage)
+	MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), body, &response.Usage)
 
 	// 兼容 Kimi cached_tokens → cache_read_input_tokens
 	if response.Usage.CacheReadInputTokens == 0 {

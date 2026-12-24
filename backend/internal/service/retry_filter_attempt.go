@@ -158,6 +158,9 @@ func (s *GatewayService) prepareGatewayHTTPFailure(ctx context.Context, c *gin.C
 		_ = resp.Body.Close()
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
+	if hit, _, _ := DetectClaudeSafeguardError(resp.StatusCode, body); hit {
+		return nil
+	}
 	candidate := &UpstreamFailoverError{
 		StatusCode: resp.StatusCode, ResponseHeaders: resp.Header.Clone(), ResponseBody: body,
 		RetryableOnSameAccount: account.IsPoolMode() && account.IsPoolModeRetryableStatus(resp.StatusCode),

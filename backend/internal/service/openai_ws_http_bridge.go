@@ -60,13 +60,15 @@ func decodeOpenAIWSHTTPBridgeLoweredTools(raw json.RawMessage) []any {
 	return tools
 }
 
+// Both callers supply an already-normalized object (json.Marshal in
+// prepareOpenAIWSHTTPBridgeBody / tool adaptation). It has unique keys. Only
+// copy tools; unmarshalling every raw field would copy the full conversation.
 func openAIWSHTTPBridgeRawField(body []byte, name string) (json.RawMessage, bool) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(body, &fields); err != nil {
+	value := gjson.Get(openAIWSPayloadStringView(body), name)
+	if !value.Exists() {
 		return nil, false
 	}
-	raw, present := fields[name]
-	return append(json.RawMessage(nil), raw...), present
+	return json.RawMessage(value.Raw), true
 }
 
 func openAIWSHTTPBridgeToolUpstreamName(account *Account) string {
@@ -634,12 +636,15 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 
 		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, openAIWSHTTPBridgeErrorBodyLimitBytes))
 		_ = resp.Body.Close()
-		markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil)
-		retryFilterCandidate := s.prepareOpenAIHTTPFailure(ctx, c, account, resp, respBody, extractUpstreamErrorMessage(respBody),
-			s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, extractUpstreamErrorMessage(respBody), respBody))
-		if retryFilterCandidate.retryFilterDecision.Actionable() {
-			recordRetryFilterFailure(c, account, retryFilterCandidate)
-			return nil, retryFilterCandidate
+		var retryFilterCandidate *UpstreamFailoverError
+		if !markOpenAICyberPolicyEvent(c, respBody, resp.StatusCode, nil) {
+			retryFilterCandidate = s.prepareOpenAIHTTPFailure(ctx, c, account, resp, respBody, extractUpstreamErrorMessage(respBody),
+				s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, extractUpstreamErrorMessage(respBody), respBody), actualModel)
+			if retryFilterCandidate.retryFilterDecision.Actionable() {
+				recordRetryFilterFailure(c, account, retryFilterCandidate)
+				return nil, retryFilterCandidate
+			}
+			MarkOpenAIUpstreamSafetyEvent(c, resp.StatusCode, respBody, resp.Header.Get("x-request-id"))
 		}
 		if resp.StatusCode == http.StatusBadRequest &&
 			extractUpstreamErrorCode(respBody) == openAIWSFallbackReasonInvalidEncryptedContent {
@@ -861,8 +866,13 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		if openAIWSMessageShouldParseUsage(eventType, upstreamMessage) {
 			parseOpenAIWSResponseUsageFromCompletedEvent(upstreamMessage, &usage)
 		}
-		if eventType == "error" || eventType == "response.failed" {
-			markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage)
+		switch eventType {
+		case "error", "response.failed":
+			if !markOpenAICyberPolicyEvent(c, upstreamMessage, http.StatusOK, &usage) {
+				MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
+			}
+		case "response.incomplete":
+			MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, upstreamMessage, "")
 		}
 		imageCounter.AddSSEData(upstreamMessage)
 
@@ -1094,6 +1104,11 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 }
 
 func resolveGrokWSCacheIdentity(c *gin.Context, account *Account, seedPayload, currentPayload []byte, originalModel string) (string, error) {
+	// Same exclusions as resolveGrokCacheIdentity. Do not reparse and
+	// normalize the conversation seed when cache routing is inapplicable.
+	if getAPIKeyIDFromContext(c) <= 0 || isOpenAIResponsesCompactPath(c) {
+		return "", nil
+	}
 	body, err := prepareOpenAIWSHTTPBridgeBody(account, seedPayload)
 	if err != nil {
 		return "", err

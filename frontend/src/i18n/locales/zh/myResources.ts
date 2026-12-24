@@ -181,6 +181,7 @@ export default {
     imagePrice1k: '1K 图片价格',
     imagePrice2k: '2K 图片价格',
     imagePrice4k: '4K 图片价格',
+    imagePrice8k: '8K 图片价格',
     batchImageDiscount: '批量图片折扣',
     batchImageHold: '批量图片预扣',
     videoMultiplier: '视频倍率',

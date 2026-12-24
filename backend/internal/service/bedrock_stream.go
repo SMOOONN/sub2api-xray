@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -193,6 +194,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				if !clientDisconnected {
 					flusher.Flush()
 				}
+				UpdateOpsCyberPolicyUsage(c, usage.InputTokens+usage.CacheCreationInputTokens+usage.CacheReadInputTokens, usage.OutputTokens)
 				return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: clientDisconnected}, nil
 			}
 			if ev.err != nil {
@@ -201,6 +203,20 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 				}
 				if errors.Is(ev.err, context.Canceled) || errors.Is(ev.err, context.DeadlineExceeded) {
 					return &streamingResult{usage: usage, firstTokenMs: firstTokenMs, clientDisconnect: true}, nil
+				}
+				if strings.Contains(strings.ToLower(ev.err.Error()), bedrockContentFilterMarker) {
+					errText := sanitizeUpstreamErrorMessage(ev.err.Error())
+					MarkOpsCyberPolicy(c, CyberPolicyMark{
+						Code:           ContentModerationActionClaudeSafeguard,
+						Action:         ContentModerationActionClaudeSafeguard,
+						Category:       ContentModerationActionClaudeSafeguard + ":content_filter",
+						Provider:       claudeAccountPlatform(account),
+						Message:        errText,
+						Body:           errText,
+						UpstreamStatus: http.StatusBadRequest,
+						UpstreamInTok:  usage.InputTokens + usage.CacheCreationInputTokens + usage.CacheReadInputTokens,
+						UpstreamOutTok: usage.OutputTokens,
+					})
 				}
 				if errors.Is(ev.err, io.ErrUnexpectedEOF) {
 					if err := finishWithoutOutput(); err != nil {
@@ -234,6 +250,7 @@ func (s *GatewayService) handleBedrockStreamingResponse(
 
 			// 解析 SSE 事件数据提取 usage
 			parseSSEUsagePassthrough(string(sseData), usage)
+			MarkClaudeRefusalPayload(c, claudeAccountPlatform(account), sseData, usage)
 
 			// 确定 SSE event type
 			eventType := gjson.GetBytes(sseData, "type").String()

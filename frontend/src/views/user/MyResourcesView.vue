@@ -583,6 +583,10 @@
                   <input v-model.number="editorForm.group.image_price_4k" type="number" min="0" step="0.01" class="input" />
                 </label>
                 <label class="block">
+                  <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.imagePrice8k') }}</span>
+                  <input v-model.number="editorForm.group.image_price_8k" type="number" min="0" step="0.001" class="input" />
+                </label>
+                <label class="block">
                   <span class="mb-1 block text-sm text-gray-700 dark:text-dark-100">{{ mr('fields.batchImageDiscount') }}</span>
                   <input v-model.number="editorForm.group.batch_image_discount_multiplier" type="number" min="0" step="0.01" class="input" />
                 </label>
@@ -1736,6 +1740,7 @@ const editorForm = reactive({
     image_price_1k: 0,
     image_price_2k: 0,
     image_price_4k: 0,
+    image_price_8k: '' as number | string,
     batch_image_discount_multiplier: 0.5,
     batch_image_hold_multiplier: 0.6,
     video_rate_independent: false,
@@ -2026,6 +2031,7 @@ function populateEditorForm(payload: ResourceItem): void {
   editorForm.group.image_price_1k = numberValue(payload.image_price_1k, 0)
   editorForm.group.image_price_2k = numberValue(payload.image_price_2k, 0)
   editorForm.group.image_price_4k = numberValue(payload.image_price_4k, 0)
+  editorForm.group.image_price_8k = nullableNonNegativeNumber(payload.image_price_8k) ?? ''
   editorForm.group.batch_image_discount_multiplier = numberValue(payload.batch_image_discount_multiplier, 0.5)
   editorForm.group.batch_image_hold_multiplier = numberValue(payload.batch_image_hold_multiplier, 0.6)
   editorForm.group.video_rate_independent = Boolean(payload.video_rate_independent)
@@ -2126,6 +2132,7 @@ function mergeEditorFormPayload(payload: ResourceItem): ResourceItem {
     out.image_price_1k = nullablePositiveNumber(editorForm.group.image_price_1k)
     out.image_price_2k = nullablePositiveNumber(editorForm.group.image_price_2k)
     out.image_price_4k = nullablePositiveNumber(editorForm.group.image_price_4k)
+    out.image_price_8k = nullableNonNegativeNumber(editorForm.group.image_price_8k)
     out.batch_image_discount_multiplier = Number(editorForm.group.batch_image_discount_multiplier || 0)
     out.batch_image_hold_multiplier = Number(editorForm.group.batch_image_hold_multiplier || 0)
     out.video_rate_independent = editorForm.group.video_rate_independent
