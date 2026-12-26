@@ -77,6 +77,7 @@ const (
 	defaultOpenAIHTTP2FallbackErrorThreshold = 2
 	defaultOpenAIHTTP2FallbackWindow         = 60 * time.Second
 	defaultOpenAIHTTP2FallbackTTL            = 10 * time.Minute
+	maxOpenAIHTTP2FallbackEntries            = 1024
 	// OpenAI 保留原有的探测与应答期限，避免中转站的延迟 PING 应答被长流策略提前判死。
 	openAIHTTP2ReadIdleTimeout = 15 * time.Second
 	openAIHTTP2PingTimeout     = 15 * time.Second
@@ -143,6 +144,7 @@ type openAIHTTP2FallbackState struct {
 	windowStart   time.Time
 	errorCount    int
 	fallbackUntil time.Time
+	lastTouched   time.Time
 }
 
 // httpUpstreamService 通用 HTTP 上游服务
@@ -166,8 +168,9 @@ type httpUpstreamService struct {
 	cfg     *config.Config                  // 全局配置
 	mu      sync.RWMutex                    // 保护 clients map 的读写锁
 	clients map[string]*upstreamClientEntry // 客户端缓存池，key 由隔离策略决定
-	// OpenAI 走 HTTP/HTTPS 代理时的 H2->H1 回退状态（key=标准化 proxyKey）
-	openAIHTTP2Fallbacks sync.Map
+	// OpenAI 走 HTTP/HTTPS/SOCKS5 代理时的 H2->H1 回退状态（key=标准化 proxyKey）
+	openAIHTTP2Fallbacks     sync.Map
+	openAIHTTP2FallbackCount atomic.Int64
 }
 
 // NewHTTPUpstream 创建通用 HTTP 上游服务
@@ -234,11 +237,36 @@ func (s *httpUpstreamService) Do(req *http.Request, proxyURL string, accountID i
 		atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())
 		return nil, err
 	}
-	s.recordOpenAIHTTP2Success(profile, entry.protocolMode, entry.proxyKey)
+
+	trackH2ReadFallback := profile == service.HTTPUpstreamProfileOpenAI &&
+		entry.protocolMode == upstreamProtocolModeOpenAIH2 &&
+		isOpenAIHTTP2FallbackProxyKey(entry.proxyKey)
+	if !trackH2ReadFallback || resp.Body == nil {
+		s.recordOpenAIHTTP2Success(profile, entry.protocolMode, entry.proxyKey)
+	}
 
 	// 包装响应体，在关闭时自动减少计数并更新时间戳
 	// 这确保了流式响应（如 SSE）在完全读取前不会被淘汰
-	resp.Body = wrapTrackedBody(resp.Body, func() {
+	var reqCtx context.Context
+	if req != nil {
+		reqCtx = req.Context()
+	}
+	var h2ReadCompatFailed atomic.Bool
+	var onReadErr func(error)
+	if trackH2ReadFallback && resp.Body != nil {
+		onReadErr = func(readErr error) {
+			if reqCtx != nil && reqCtx.Err() != nil {
+				return
+			}
+			if isOpenAIHTTP2CompatibilityError(readErr) && h2ReadCompatFailed.CompareAndSwap(false, true) {
+				s.recordOpenAIHTTP2Failure(profile, entry.protocolMode, entry.proxyKey, readErr)
+			}
+		}
+	}
+	resp.Body = wrapTrackedBodyWithReadErr(resp.Body, onReadErr, func() {
+		if trackH2ReadFallback && !h2ReadCompatFailed.Load() && (reqCtx == nil || reqCtx.Err() == nil) {
+			s.recordOpenAIHTTP2Success(profile, entry.protocolMode, entry.proxyKey)
+		}
 		atomic.AddInt64(&entry.inFlight, -1)
 		atomic.StoreInt64(&entry.lastUsed, time.Now().UnixNano())
 	})
@@ -1137,8 +1165,7 @@ func (s *httpUpstreamService) resolveProtocolMode(profile service.HTTPUpstreamPr
 	if parsedProxy == nil {
 		return upstreamProtocolModeOpenAIH2
 	}
-	scheme := strings.ToLower(parsedProxy.Scheme)
-	if scheme != "http" && scheme != "https" {
+	if !isOpenAIHTTP2FallbackProxyScheme(parsedProxy.Scheme) {
 		return upstreamProtocolModeOpenAIH2
 	}
 	if settings.allowProxyFallbackToHTTP1 && s.isOpenAIHTTP2FallbackActive(proxyKey) {
@@ -1159,9 +1186,20 @@ func (s *httpUpstreamService) isOpenAIHTTP2FallbackActive(proxyKey string) bool 
 	return state.isFallbackActive(time.Now())
 }
 
-func (s *httpUpstreamService) getOrCreateOpenAIHTTP2FallbackState(proxyKey string) *openAIHTTP2FallbackState {
-	state := &openAIHTTP2FallbackState{}
-	actual, _ := s.openAIHTTP2Fallbacks.LoadOrStore(proxyKey, state)
+func (s *httpUpstreamService) getOrCreateOpenAIHTTP2FallbackState(proxyKey string, now time.Time, staleAfter time.Duration) *openAIHTTP2FallbackState {
+	if raw, ok := s.openAIHTTP2Fallbacks.Load(proxyKey); ok {
+		if cached, ok := raw.(*openAIHTTP2FallbackState); ok && cached != nil {
+			return cached
+		}
+	}
+	state := &openAIHTTP2FallbackState{lastTouched: now}
+	actual, loaded := s.openAIHTTP2Fallbacks.LoadOrStore(proxyKey, state)
+	if !loaded {
+		if s.openAIHTTP2FallbackCount.Add(1) > maxOpenAIHTTP2FallbackEntries {
+			s.pruneOpenAIHTTP2Fallbacks(now, staleAfter)
+		}
+		return state
+	}
 	cached, ok := actual.(*openAIHTTP2FallbackState)
 	if !ok || cached == nil {
 		return state
@@ -1169,8 +1207,35 @@ func (s *httpUpstreamService) getOrCreateOpenAIHTTP2FallbackState(proxyKey strin
 	return cached
 }
 
-func isHTTPProxyKey(proxyKey string) bool {
-	return strings.HasPrefix(proxyKey, "http://") || strings.HasPrefix(proxyKey, "https://")
+func (s *httpUpstreamService) pruneOpenAIHTTP2Fallbacks(now time.Time, staleAfter time.Duration) {
+	if staleAfter <= 0 {
+		staleAfter = defaultOpenAIHTTP2FallbackTTL
+	}
+	s.openAIHTTP2Fallbacks.Range(func(key, value any) bool {
+		state, ok := value.(*openAIHTTP2FallbackState)
+		if !ok || state == nil || state.isStale(now, staleAfter) {
+			if s.openAIHTTP2Fallbacks.CompareAndDelete(key, value) {
+				s.openAIHTTP2FallbackCount.Add(-1)
+			}
+		}
+		return true
+	})
+}
+
+func isOpenAIHTTP2FallbackProxyScheme(scheme string) bool {
+	switch strings.ToLower(strings.TrimSpace(scheme)) {
+	case "http", "https", "socks5", "socks5h":
+		return true
+	default:
+		return false
+	}
+}
+
+func isOpenAIHTTP2FallbackProxyKey(proxyKey string) bool {
+	return strings.HasPrefix(proxyKey, "http://") ||
+		strings.HasPrefix(proxyKey, "https://") ||
+		strings.HasPrefix(proxyKey, "socks5://") ||
+		strings.HasPrefix(proxyKey, "socks5h://")
 }
 
 func isOpenAIHTTP2CompatibilityError(err error) bool {
@@ -1188,6 +1253,7 @@ func isOpenAIHTTP2CompatibilityError(err error) bool {
 		"alpn",
 		"no application protocol",
 		"protocol error",
+		"protocol_error",
 		"stream error",
 		"goaway",
 		"refused_stream",
@@ -1239,11 +1305,16 @@ func (s *httpUpstreamService) recordOpenAIHTTP2Failure(profile service.HTTPUpstr
 	if !settings.enabled || !settings.allowProxyFallbackToHTTP1 {
 		return
 	}
-	if !isHTTPProxyKey(proxyKey) || !isOpenAIHTTP2CompatibilityError(err) {
+	if !isOpenAIHTTP2FallbackProxyKey(proxyKey) || !isOpenAIHTTP2CompatibilityError(err) {
 		return
 	}
-	state := s.getOrCreateOpenAIHTTP2FallbackState(proxyKey)
-	activated, until := state.recordFailure(time.Now(), settings.fallbackErrorThreshold, settings.fallbackWindow, settings.fallbackTTL)
+	now := time.Now()
+	staleAfter := settings.fallbackTTL
+	if settings.fallbackWindow > staleAfter {
+		staleAfter = settings.fallbackWindow
+	}
+	state := s.getOrCreateOpenAIHTTP2FallbackState(proxyKey, now, staleAfter)
+	activated, until := state.recordFailure(now, settings.fallbackErrorThreshold, settings.fallbackWindow, settings.fallbackTTL)
 	if activated {
 		slog.Warn("openai_http2_proxy_fallback_activated",
 			"proxy", proxyKey,
@@ -1255,7 +1326,7 @@ func (s *httpUpstreamService) recordOpenAIHTTP2Success(profile service.HTTPUpstr
 	if profile != service.HTTPUpstreamProfileOpenAI || protocolMode != upstreamProtocolModeOpenAIH2 {
 		return
 	}
-	if !isHTTPProxyKey(proxyKey) {
+	if !isOpenAIHTTP2FallbackProxyKey(proxyKey) {
 		return
 	}
 	raw, ok := s.openAIHTTP2Fallbacks.Load(proxyKey)
@@ -1276,10 +1347,23 @@ func (s *openAIHTTP2FallbackState) isFallbackActive(now time.Time) bool {
 		return false
 	}
 	if now.Before(s.fallbackUntil) {
+		s.lastTouched = now
 		return true
 	}
 	s.fallbackUntil = time.Time{}
 	return false
+}
+
+func (s *openAIHTTP2FallbackState) isStale(now time.Time, staleAfter time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.fallbackUntil.IsZero() && now.Before(s.fallbackUntil) {
+		return false
+	}
+	if !s.windowStart.IsZero() && now.Sub(s.windowStart) <= staleAfter {
+		return false
+	}
+	return s.lastTouched.IsZero() || now.Sub(s.lastTouched) > staleAfter
 }
 
 func (s *openAIHTTP2FallbackState) resetErrorWindow() {
@@ -1302,6 +1386,7 @@ func (s *openAIHTTP2FallbackState) recordFailure(now time.Time, threshold int, w
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.lastTouched = now
 
 	if !s.fallbackUntil.IsZero() && now.Before(s.fallbackUntil) {
 		return false, s.fallbackUntil
@@ -1582,11 +1667,20 @@ func buildUpstreamTransportWithTLSFingerprintAndNetworkPolicy(settings poolSetti
 }
 
 // trackedBody 带跟踪功能的响应体包装器
-// 在 Close 时执行回调，用于更新请求计数
+// 在 Close 时执行回调，用于更新请求计数；可选在 Read 报错时上报传输错误。
 type trackedBody struct {
 	io.ReadCloser // 原始响应体
 	once          sync.Once
 	onClose       func() // 关闭时的回调函数
+	onReadErr     func(error)
+}
+
+func (b *trackedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) && b.onReadErr != nil {
+		b.onReadErr(err)
+	}
+	return n, err
 }
 
 // Close 关闭响应体并执行回调
@@ -1609,10 +1703,14 @@ func (b *trackedBody) Close() error {
 // 返回:
 //   - io.ReadCloser: 包装后的响应体
 func wrapTrackedBody(body io.ReadCloser, onClose func()) io.ReadCloser {
+	return wrapTrackedBodyWithReadErr(body, nil, onClose)
+}
+
+func wrapTrackedBodyWithReadErr(body io.ReadCloser, onReadErr func(error), onClose func()) io.ReadCloser {
 	if body == nil {
 		return body
 	}
-	return &trackedBody{ReadCloser: body, onClose: onClose}
+	return &trackedBody{ReadCloser: body, onClose: onClose, onReadErr: onReadErr}
 }
 
 // decompressResponseBody 根据 Content-Encoding 解压响应体。
