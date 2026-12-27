@@ -4,41 +4,149 @@
 
 # Sub2API Xray
 
-Sub2API Xray is a maintained fork of [Sub2API](https://github.com/Wei-Shaw/sub2api). It keeps upstream gateway capabilities while adding private user resource pools, subscription distribution, and an embedded Xray proxy runtime.
+Sub2API Xray is a continuously maintained enhanced fork of [Sub2API](https://github.com/Wei-Shaw/sub2api). While preserving full upstream AI API gateway capabilities, it adds the **"My Resource Pool" private user resource workspace**, an **embedded Xray Core + sing-box dual-engine proxy runtime**, **proxy subscription source synchronization & lifecycle cleanup**, and a **rule-based Retry Filter with real-time Retry Monitoring**.
 
 [![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8.svg)](https://golang.org/)
-[![Vue](https://img.shields.io/badge/Vue-3.4+-4FC08D.svg)](https://vuejs.org/)
+[![Vue](https://img.shields.io/badge/Vue-3.5+-4FC08D.svg)](https://vuejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7+-DC382D.svg)](https://redis.io/)
+[![Proxy Runtime](https://img.shields.io/badge/Xray%20%2B%20sing--box-Embedded-7B61FF.svg)](#dual-engine-proxy-runtime--subscription-sources)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
 
-**User-owned resources and Xray proxy support for Sub2API**
+**User-owned resource pools, dual-engine proxy runtime, and smart retry governance for Sub2API**
 
 English | [中文](README_CN.md) | [日本語](README_JA.md)
 
 </div>
 
+## Table of Contents
+
+- [Project Scope](#project-scope)
+- [Current Version](#current-version)
+- [Differences from Upstream](#differences-from-upstream)
+  - ["My Resource Pool" & Ownership Isolation](#my-resource-pool--ownership-isolation)
+  - [Dual-Engine Proxy Runtime & Subscription Sources](#dual-engine-proxy-runtime--subscription-sources)
+  - [Retry Filter & Retry Monitor](#retry-filter--retry-monitor)
+- [Important Notice](#important-notice)
+- [Overview & Core Capabilities](#overview--core-capabilities)
+  - [Upstream Platform & Protocol Matrix](#upstream-platform--protocol-matrix)
+  - [Core Gateway Features](#core-gateway-features)
+  - [Ecosystem & Tech Stack](#ecosystem--tech-stack)
+- [Deployment](#deployment)
+  - [Method 1: Script Installation (Linux Binary)](#method-1-script-installation-linux-binary)
+  - [Method 2: Docker Compose (Recommended for Production)](#method-2-docker-compose-recommended-for-production)
+  - [Method 3: Apple container (macOS)](#method-3-apple-container-macos)
+  - [Method 4: Build from Source & Advanced Configuration](#method-4-build-from-source--advanced-configuration)
+- [Run Modes & Gateway Configuration Guides](#run-modes--gateway-configuration-guides)
+  - [Simple Mode](#simple-mode)
+  - [Nginx Reverse Proxy Note](#nginx-reverse-proxy-note)
+  - [Codex Fast/Flex Policy](#codex-fastflex-policy)
+  - [Remote Management MCP Server (OAuth)](#remote-management-mcp-server-oauth)
+- [Provider & Model Guides](#provider--model-guides)
+  - [OpenAI Image Models & Asynchronous Image Tasks](#openai-image-models--asynchronous-image-tasks)
+  - [Grok / xAI Support](#grok--xai-support)
+  - [TypeSafe / Jev & System One Protocol](#typesafe--jev--system-one-protocol)
+  - [Antigravity Support](#antigravity-support)
+- [Documentation Index](#documentation-index)
+- [Project Structure](#project-structure)
+- [Star History](#star-history)
+- [Community Acknowledgement & License](#community-acknowledgement)
+
+---
+
 ## Project Scope
 
-This repository is independently maintained and is not the upstream project's official distribution. Upstream changes are merged deliberately, while Xray-specific releases use the `v<upstream>-xray<revision>` version scheme and update only from this repository.
-
-## Differences from Upstream
-
-| Area | Sub2API Xray additions |
-|------|------------------------|
-| User resource workspace | Users can privately manage their own groups, accounts, proxies, assigned subscriptions, and redeem codes. |
-| Group and account parity | User-facing group and account forms align with the administrator workflow, including routing, quota, multiplier, RPM, import/export, testing, and batch operations. |
-| Proxy runtime | Standard HTTP/SOCKS proxies and Xray-backed VMess, VLESS, Trojan, Shadowsocks, Hysteria, TUIC, AnyTLS, Naive, and WireGuard nodes are supported. Base64, Clash, and sing-box subscription sources can be synchronized. |
-| Subscription distribution | Users can assign subscriptions or distribute subscription redeem codes, including repeatable codes and redemption details. |
-| Subscription health | Subscribers can see account-pool health and unsubscribe from unavailable subscriptions. |
-| Usage diagnostics | Users can inspect their own usage, account usage, and redacted upstream errors with administrator-level detail. |
-| Ownership security | Every private resource is owner-scoped. Public proxies expose only safe metadata, and ordinary users cannot access another user's resource pool. |
-
-The user resource workspace is controlled by `enable_user_resources` and is disabled by default on upgraded installations.
+This repository is independently maintained and is not the upstream project's official distribution channel. Upstream changes are merged after code review, security auditing, and container verification. Xray-specific releases follow the `v<upstream>-xray<revision>` version scheme; online update checks, one-click installers, and container images are distributed exclusively from this repository.
 
 ## Current Version
 
-The current release is **0.2.32-xray8**, based on upstream v0.2.32. It syncs process-level blue-green reload, System One protocol decoupling, Gemini Interactions, 8K image pricing (including private groups), upstream safety/Claude Safeguard governance, and frontend security updates. Installers and updates use [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray).
+The current formal release is **0.2.32-xray8** (based on upstream `v0.2.32`):
+
+- Syncs process-level blue-green graceful reload, System One protocol decoupling and expansion, Gemini Interactions, per-group 8K image pricing (extended to private user groups), custom account-selection error rules for composite groups, optional server-side `video_read` bridging, and Claude Safeguard / OpenAI content-safety governance.
+- Enforces upstream content-safety blocks (`ClaudeSafeguard` / `OpenAICyberPolicy`) first with audit evidence before retry/failover, while keeping explicit Retry Filter rule precedence for all other upstream errors; the `main` branch also extends automatic OpenAI HTTP/2 → HTTP/1.1 proxy fallback to `SOCKS5`/`SOCKS5H` (covering embedded Xray / sing-box local SOCKS5 endpoints and mid-stream reads).
+- Upgrades Go to `1.27.5` and `golang.org/x/net` to `v0.64.0`, alongside frontend security updates (`axios`, `es-toolkit`, `parse5`).
+- Installers, online updates, and multi-arch container images are published via [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) and `ghcr.io/smooonn/sub2api-xray`. Release archives are available under [`docs/releases/`](docs/releases/).
+
+---
+
+## Differences from Upstream
+
+| Area | Sub2API Xray Enhancements |
+|------|---------------------------|
+| **"My Resource Pool" Workspace** | Ordinary users can privately manage their own groups, accounts, proxies, quota grants, custom redeem codes, pool call logs, and upstream error diagnostics under `/my/*`. |
+| **Group & Account Parity** | User-facing forms align with administrator workflows, covering routing, quotas, multipliers, 8K image pricing, model sync, custom-prompt testing, multi-file drag-and-drop import/export, and batch actions. |
+| **Dual-Engine Proxy Runtime** | Beyond standard `HTTP`/`HTTPS`/`SOCKS5`/`SOCKS5H` proxies, embeds **Xray Core** and **sing-box** runtimes that expose on-demand local SOCKS5 endpoints with global/per-user limits and idle reclamation. |
+| **Subscription Source Lifecycle** | Imports node URIs, Base64, Clash YAML, and sing-box JSON; synchronizes subscription sources with traffic/expiry display and automatically cleans up removed nodes while reverting bound accounts to direct connection. |
+| **Quota Grants & Redeem Codes** | Distributes private-group quotas by exact registered email (up to 20 per batch, with non-self identity masking) or single-use/repeatable custom redeem codes; subscribers can view pool health and self-unsubscribe. |
+| **Usage & Sanitized Diagnostics** | Users inspect their own calls, private account-pool metrics, and sanitized upstream errors with attempt breakdowns while all credentials and proxy secrets remain redacted. |
+| **Rule-Based Retry Filter** | Dedicated "Rule Management" and "Retry Monitor" with Account → Request Group → Global precedence to retry, switch accounts, terminate, or observe on status codes, keywords, error codes, models, and empty streams. |
+| **Ownership & Outbound Security** | Every private resource is scoped by `owner_user_id`; public proxies expose safe metadata only, and user-owned upstream probes and node outbounds block private/loopback/link-local CIDRs against SSRF. |
+
+### "My Resource Pool" & Ownership Isolation
+
+The private user resource workspace is controlled by the `enable_user_resources` system setting. **It is disabled by default on upgraded installations** and requires explicit administrator opt-in. Once enabled, users see **My Resource Pool** in the sidebar with seven modules:
+
+1. **Private Groups**: Create and maintain personal subscription groups with admin-compatible fields (rate multipliers, concurrency, model allowlists, 8K image pricing, etc.).
+2. **Private Accounts**: Maintain a private upstream account pool (covering all 14 concrete upstream platforms and OAuth / Setup Token / API Key / AWS Bedrock / Vertex Service Account types; Composite Groups remain admin-only) bound exclusively to the user's own groups and own or public proxies; supports drag-and-drop multi-file import/export, model sync, Grok model diagnostics, and connectivity testing with custom prompts.
+3. **Private Proxies**: Manage standard proxies, node protocols, and subscription sources with single-entry creation, batch import/export, connectivity checks, and batch quality testing.
+4. **Quota Grants**: Grant private-group subscriptions to active users by exact email address (up to 20 emails per batch; other users' emails and usernames are masked), with renewal, usage reset, revocation, and restoration. Subscribers can inspect account-pool health under **My Subscriptions** and unsubscribe from unavailable pools.
+5. **Custom Redeem Codes**: Generate single-use or repeatable subscription redeem codes backed by private groups, with redemption details, batch edit/expire/delete, owner-scoped filtering, and CSV export.
+6. **Pool Call Logs**: Inspect request counts, input/output/cache tokens, costs, and first-token latency across the user's private account pool with CSV export.
+7. **Upstream Errors**: Diagnose upstream failure phases, status codes, and per-attempt traces for private accounts and groups without exposing upstream keys or proxy credentials.
+
+**Security Boundary**: All user resource APIs live under `/api/v1/my/*` with strict cross-tenant (User A / User B) isolation. Shared public proxies never return passwords, UUIDs, or reconstructible node URIs to ordinary users. Every user-owned account probe, OAuth token exchange, and private proxy outbound enforces `ProtectUserOwnedUpstreamRequest` and private CIDR blocking.
+
+### Dual-Engine Proxy Runtime & Subscription Sources
+
+Admin **Proxies** and user **My Resource Pool → Private Proxies** share a unified proxy parser, health checker, and subscription synchronizer:
+
+- **Standard Proxies (Direct Dialer)**: `http`, `https`, `socks5`, `socks5h`.
+- **Xray Core Engine**: `VMess`, `VLESS` (Reality, XHTTP `downloadSettings`, WebSocket, gRPC, HTTPUpgrade, TCP, TLS), `Trojan` (plus custom Xray `outbound` JSON).
+- **sing-box Engine**: `Shadowsocks` (including SS-2022 and SIP003 plugins), `Hysteria`, `Hysteria2` (`hy2`), `TUIC`, `AnyTLS`, `Naive`, `WireGuard`.
+- **Import & Subscription Sync**: Single-node form plus batch import/export for node URIs, Base64 subscriptions, Clash YAML, and sing-box JSON. Subscription sources support scheduled refresh, one-click sync-all, enable/disable toggles, provider quota/expiry display, and automatic soft-deletion of removed upstream nodes (reverting bound accounts to direct connection).
+- **OpenAI Proxy HTTP/2 Auto-Fallback**: When upstream OpenAI traffic over `http`, `https`, `socks5`, or `socks5h` (including local SOCKS5 ports managed by Xray Core and sing-box) encounters HTTP/2 protocol incompatibility during handshake or stream reading, the transport automatically downgrades that proxy to HTTP/1.1 for the fallback TTL and prunes expired dynamic-port entries.
+
+Managed child processes start on demand, expose ephemeral local loopback SOCKS5 ports to upstream clients, reuse running instances while node fingerprints match, and reclaim idle processes automatically:
+
+| Environment Variable | Container Default | Binary Default | Description |
+|----------------------|-------------------|----------------|-------------|
+| `XRAY_BIN` | `/usr/local/bin/xray` | Resolved from `PATH` (`xray`) | Path to the Xray Core executable |
+| `XRAY_WORK_DIR` | `/app/data/xray` | `<temp-dir>/sub2api-xray` | Working directory for Xray runtime configs and logs |
+| `XRAY_MAX_INSTANCES` | `64` | `64` | Global limit of concurrent Xray instances (max `1024`) |
+| `XRAY_MAX_INSTANCES_PER_USER` | `16` | `16` | Per-user limit of concurrent Xray instances (max `1024`) |
+| `XRAY_RUNTIME_IDLE_TTL` | `15m` | `15m` | Idle timeout before reclaiming an inactive Xray instance (`0` disables idle eviction) |
+| `SING_BOX_BIN` | `/usr/local/bin/sing-box` | Resolved from `PATH` (`sing-box`) | Path to the sing-box executable |
+| `SING_BOX_WORK_DIR` | `/app/data/sing-box` | `<temp-dir>/sub2api-sing-box` | Working directory for sing-box runtime configs and logs |
+| `SING_BOX_MAX_INSTANCES` | `64` | `64` | Global limit of concurrent sing-box instances (max `1024`) |
+| `SING_BOX_MAX_INSTANCES_PER_USER` | `16` | `16` | Per-user limit of concurrent sing-box instances (max `1024`) |
+| `SING_BOX_RUNTIME_IDLE_TTL` | `15m` | `15m` | Idle timeout before reclaiming an inactive sing-box instance (`0` disables idle eviction) |
+
+> **Tip**: Published `ghcr.io/smooonn/sub2api-xray` container images bundle **Xray Core (`26.3.27`)** and **sing-box (`1.13.14`)** out of the box. For host script or source binary deployments that use node protocols, install `xray` and/or `sing-box` in `PATH` or set `XRAY_BIN` / `SING_BOX_BIN` in the systemd service environment.
+
+### Retry Filter & Retry Monitor
+
+The Retry Filter is disabled by default. Once enabled in **System Settings**, administrators can classify upstream failures and control retry behavior via **Rule Management** and **Retry Monitor** (with a built-in 5-step interactive guide):
+
+- **Rule Sets & Precedence**: Create, duplicate, enable/disable, and reorder rules via drag-and-drop, then assign rule sets to accounts, request groups, or the global default. Resolution follows **Account → Request Group → Global Default**, applying the first enabled rule set without merging across levels (and executing the first matching enabled rule from top to bottom).
+- **Multi-Dimensional Matching** (`Any configured dimension` or `All configured dimensions`):
+  - HTTP status codes and ascending ranges (e.g. `429, 400-410, 500-529`)
+  - Response body keywords, upstream error codes, and custom JSON paths (defaults to `error.type`, `error.code`, `code`, `type`)
+  - Requested model names (case-insensitive exact match or trailing `*` wildcard, such as `gpt-5*`)
+  - Empty requests (zero-byte/whitespace body or structured empty content) and empty responses (completed without effective text/tool/image output, or interrupted/errored before effective output)
+- **Four Actions**:
+  - **Retry same account**: Retry on the current account with an optional count (`0–50`) and delay (`0–60000 ms`) override.
+  - **Switch account**: Fail over to another available account while suppressing the normal account cooldown penalty.
+  - **Return immediately**: Stop retrying/switching and return immediately, with optional HTTP status and message overrides.
+  - **Observe only**: Log the rule match in Retry Monitor while preserving default retry decisions.
+- **Scope & Safety Precedence**:
+  - Applies to **pool-mode** API Key and Bedrock accounts (OAuth accounts are excluded; unmatched failures retain standard pool-mode behavior).
+  - Explicit upstream content-safety blocks (`ClaudeSafeguard` or `OpenAICyberPolicy`) always block and record audit evidence first without entering retry or failover.
+  - WebSocket same-account retries still require an HTTP `429` response with an upstream retry window; once effective content has been streamed to the client, the gateway never transparently retries and splices another response.
+- **Real-Time Retry Monitor**: Records millisecond-precision attempt timestamps, matched rule sets, actions, and error summaries with 15m–24h statistics and filtering by rule set, action, account, group, request ID, or model.
+
+---
+
+<a id="important-notice"></a>
 
 ## ⚠️ Important Notice
 
@@ -49,115 +157,89 @@ Please read the following carefully before using this project:
 - **📖 Disclaimer**: This project is provided for technical learning and research purposes only. The authors assume no liability for account bans, service interruptions, data loss, or any other direct or indirect damages resulting from the use of this project.
 - **🚫 No Commercial Authorization**: The developers of this project have never authorized any individual or organization to conduct any form of commercial operation based on this project. Any commercial activity conducted in the name of or based on this project is unrelated to this project and its developers, and all resulting disputes, losses, and legal liabilities shall be borne solely by the party conducting such activity.
 
-## Overview
+---
 
-Sub2API Xray is an AI API gateway platform designed to distribute and manage API quotas from AI product subscriptions. Users can access upstream AI services through platform-generated API Keys, while the platform handles authentication, billing, load balancing, and request forwarding.
+## Overview & Core Capabilities
 
-## Features
+Sub2API Xray is an enterprise and team-oriented AI API gateway platform designed to pool, schedule, and distribute quotas across multi-provider AI subscriptions and API keys. Downstream clients connect with standard platform-issued API keys from AI coding tools and SDKs while the gateway handles protocol translation, load-aware account scheduling, sticky sessions, granular billing, failover, and security governance.
 
-- **Multi-Account Management** - Support multiple upstream account types (OAuth, API Key)
-- **API Key Distribution** - Generate and manage API Keys for users
-- **Precise Billing** - Token-level usage tracking and cost calculation
-- **Smart Scheduling** - Intelligent account selection with sticky sessions
-- **Concurrency Control** - Per-user and per-account concurrency limits
-- **Rate Limiting** - Configurable request and token rate limits
-- **Built-in Payment System** - Supports EasyPay, Alipay, WeChat Pay, and Stripe for user self-service top-up, no separate payment service needed ([Configuration Guide](docs/PAYMENT.md))
-- **Admin Dashboard** - Web interface for monitoring and management
-- **Composite Groups** - Admin routing layer that resolves requested models to concrete providers for multi-provider groups ([Operator Guide](docs/COMPOSITE_GROUPS.md))
-- **External System Integration** - Embed external systems (e.g. ticketing) via iframe to extend the admin dashboard
+### Upstream Platform & Protocol Matrix
 
-## Ecosystem
+| Category | Supported Providers | Account Types & Protocols |
+|----------|---------------------|---------------------------|
+| **Anthropic** | Full Claude lineup (incl. Claude 5.6 catalog) | OAuth / Setup Token / API Key / AWS Bedrock (`bedrock`); native `/v1/messages` & `/v1/messages/count_tokens`, Claude Safeguard governance, pre-first-token passthrough SSE failover |
+| **OpenAI / Codex** | GPT, Codex, GPT Image lineup (plus Azure OpenAI & compatible endpoints) | OAuth / API Key; `/v1/responses` (HTTP/SSE & WebSocket pooling/bridging), `/v1/chat/completions`, `/v1/images/*`, `/v1/embeddings`, `/v1/alpha/search`, optional `/v1/files` `video_read` bridge |
+| **Google Gemini** | Gemini AI Studio / Code Assist / Vertex AI | OAuth (Code Assist & AI Studio modes) / API Key / Vertex Service Account (`service_account`); native `/v1beta/`, `POST /v1beta/interactions` (Gemini Interactions), explicit context caching billing |
+| **Antigravity** | Claude & Gemini models | OAuth authorization; dedicated `/antigravity/v1/messages` & `/antigravity/v1beta/` endpoints plus optional hybrid scheduling |
+| **xAI Grok** | Grok text & Imagine image/video models | PKCE OAuth subscription & xAI API Key; `/v1/responses`, `/v1/messages`, `/v1/chat/completions`, and image/video generation endpoints |
+| **Regional & Coding Platforms** | DeepSeek, Kimi (Moonshot), Zhipu GLM, MiniMax, OpenCode, Cline, Command Code, Ollama Cloud | Pay-as-you-go (PayG), Coding / Token Plan, and Ollama Cloud (rolling windows / monthly dollar credits) across Chat Completions, Anthropic, Responses, and adaptive forwarding |
+| **System One Protocol** | TypeSafe (`jev-*`), Ollama Cloud (`clef-*`, etc.) | API Key; native non-streaming `POST /v1/systemone` structured evaluation protocol (`noul` / `choice` / `score`) |
+| **Multi-Provider Routing** | Composite Groups & Channels | Route a single API key across providers by exact/prefix model rules with channel-level pricing overrides, feature flags, and custom selection error rules ([Composite Groups Guide](docs/COMPOSITE_GROUPS.md)) |
+
+### Core Gateway Features
+
+- **Smart Scheduling & High Availability** — Load-aware scoring, sticky sessions (with degraded-health escape and failure rollback), per-user and per-account concurrency controls, `account_proxy` connection pool isolation, TLS fingerprint simulation, and **process-level blue-green graceful reload** without dropping in-flight streams.
+- **Granular Billing & Quotas** — Multi-dimensional billing across input/output/cache read-write/cache storage/reasoning effort/image tiers (including 8K pricing)/video, with Redis in-flight balance reservation, fail-closed billing circuit breaker, 5h/1d/7d API-key spending windows, promo codes, and affiliate rebates.
+- **Built-in Self-Service Payment System** — Native support for EasyPay, Alipay, WeChat Pay, Stripe, and Airwallex with top-up bonus/discount tiers and subscription plans—no separate payment service required ([Payment Guide](docs/PAYMENT.md)).
+- **Authentication & Security Governance** — Email verification, LinuxDo Connect, Generic OIDC, WeChat, and DingTalk SSO; WebAuthn / Passkey, TOTP 2FA (with step-up verification for sensitive actions), Turnstile / Alibaba / Tencent Captcha, Risk Control center, and admin audit logs.
+- **Operations, Backup & Extensibility** — Real-time QPS/latency/error/switch-rate Ops dashboard with email alerts, S3-compatible automated DB backups and async image storage (AWS S3 / Cloudflare R2 / Aliyun OSS / MinIO), remote management MCP server ([MCP Guide](docs/mcp.md)), Ed25519-signed local OAuth transport plugins ([Plugin Guide](docs/PLUGIN_DEVELOPMENT.md)), and iframe admin extensions.
+
+### Ecosystem & Tech Stack
 
 Community projects that extend or integrate with Sub2API:
 
 | Project | Description | Features |
 |---------|-------------|----------|
-| ~~[Sub2ApiPay](https://github.com/touwaeriol/sub2apipay)~~ | ~~Self-service payment system~~ | **Now Built-in** — Payment is now integrated into Sub2API, no separate deployment needed. See [Payment Configuration Guide](docs/PAYMENT.md) |
-| [sub2api-mobile](https://github.com/ckken/sub2api-mobile) | Mobile admin console | Cross-platform app (iOS/Android/Web) for user management, account management, monitoring dashboard, and multi-backend switching; built with Expo + React Native |
-
-## Tech Stack
+| ~~[Sub2ApiPay](https://github.com/touwaeriol/sub2apipay)~~ | ~~Self-service payment system~~ | **Now Built-in** — Payment is natively integrated into the platform; see [Payment Configuration Guide](docs/PAYMENT.md) |
+| [sub2api-mobile](https://github.com/ckken/sub2api-mobile) | Mobile admin console | Cross-platform app (iOS / Android / Web) for user management, account management, monitoring dashboard, and multi-backend switching; built with Expo + React Native |
 
 | Component | Technology |
 |-----------|------------|
-| Backend | Go 1.27.5, Gin, Ent |
-| Frontend | Vue 3.4+, Vite 5+, TailwindCSS |
-| Database | PostgreSQL 15+ |
-| Cache/Queue | Redis 7+ |
-
----
-
-## Nginx Reverse Proxy Note
-
-When using Nginx as a reverse proxy for Sub2API (or CRS) with Codex CLI, add the following to the `http` block in your Nginx configuration:
-
-```nginx
-underscores_in_headers on;
-```
-
-Nginx drops headers containing underscores by default (e.g. `session_id`), which breaks sticky session routing in multi-account setups.
+| **Backend** | Go 1.27.5, Gin, Ent, Wire |
+| **Frontend** | Vue 3.5+, TypeScript, Vite 5+, Pinia, TailwindCSS |
+| **Database** | PostgreSQL 15+ (Docker default: `postgres:18-alpine`) |
+| **Cache / Queue** | Redis 7+ (Docker default: `redis:8-alpine`) |
+| **Proxy Runtime** | Xray Core `26.3.27` + sing-box `1.13.14` (bundled in official container images) |
 
 ---
 
 ## Deployment
 
-### Method 1: Script Installation (Recommended)
+### Method 1: Script Installation (Linux Binary)
 
-One-click installation script that downloads pre-built binaries from GitHub Releases.
+One-click script that downloads pre-built binaries from this repository's GitHub Releases and registers a systemd service.
 
 #### Prerequisites
 
-- Linux server (amd64 or arm64)
+- Linux server (`amd64` or `arm64`, Bash 4.0+ and root privileges)
 - PostgreSQL 15+ (installed and running)
 - Redis 7+ (installed and running)
-- Root privileges
+- If using VMess / VLESS / Trojan / Shadowsocks / Hysteria2 / TUIC / WireGuard proxy nodes on a bare-metal host, install `xray` and/or `sing-box` in `PATH` (or configure `XRAY_BIN` and `SING_BOX_BIN` in the systemd unit environment)
 
-#### Installation Steps
+#### Installation & Setup
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/SMOOONN/sub2api-xray/main/deploy/install.sh | sudo bash
 ```
 
-The script will:
-1. Detect your system architecture
-2. Download the latest release
-3. Install binary to `/opt/sub2api`
-4. Create systemd service
-5. Configure system user and permissions
-
-#### Post-Installation
+The script detects your architecture, verifies `checksums.txt`, installs the binary to `/opt/sub2api`, creates a dedicated system user, and configures `sub2api.service`. Afterwards:
 
 ```bash
-# 1. Start the service
+# 1. Start the service and enable auto-start on boot
 sudo systemctl start sub2api
-
-# 2. Enable auto-start on boot
 sudo systemctl enable sub2api
 
-# 3. Open Setup Wizard in browser
+# 2. Open the Setup Wizard in your browser (database, Redis, and initial admin setup)
 # http://YOUR_SERVER_IP:8080
 ```
 
-The Setup Wizard will guide you through:
-- Database configuration
-- Redis configuration
-- Admin account creation
+#### Online Upgrade & Service Commands
 
-#### Upgrade
-
-You can upgrade directly from the **Admin Dashboard** by clicking the **Check for Updates** button in the top-left corner.
-
-The web interface will:
-- Check for new versions automatically
-- Download and apply updates with one click
-- Support rollback if needed
-
-#### Useful Commands
+Click **Check for Updates** in the top-left corner of the **Admin Dashboard** for one-click upgrades and rollbacks. Common systemd commands:
 
 ```bash
-# Check status
+# Check status and follow live logs
 sudo systemctl status sub2api
-
-# View logs
 sudo journalctl -u sub2api -f
 
 # Restart service
@@ -169,141 +251,102 @@ curl -sSL https://raw.githubusercontent.com/SMOOONN/sub2api-xray/main/deploy/ins
 
 ---
 
-### Method 2: Docker Compose (Recommended)
+### Method 2: Docker Compose (Recommended for Production)
 
-Deploy with Docker Compose, including PostgreSQL and Redis containers.
+Official container images bundle the frontend assets, version-matched PostgreSQL backup tools (`pg_dump`/`psql`), **Xray Core**, and **sing-box**, making Docker Compose the recommended production deployment method.
 
 #### Prerequisites
 
 - Docker 20.10+
 - Docker Compose v2+
 
-#### Quick Start (One-Click Deployment)
-
-Use the automated deployment script for easy setup:
+#### Quick Start (One-Click Preparation Script)
 
 ```bash
 # Create deployment directory
 mkdir -p sub2api-deploy && cd sub2api-deploy
 
-# Download and run deployment preparation script
+# Download docker-compose.local.yml (saved as docker-compose.yml) and .env.example, and generate secure random secrets
 curl -sSL https://raw.githubusercontent.com/SMOOONN/sub2api-xray/main/deploy/docker-deploy.sh | bash
 
-# Start services
+# Start services and follow logs
 docker compose up -d
-
-# View logs
 docker compose logs -f sub2api
 ```
 
-**What the script does:**
-- Downloads `docker-compose.local.yml` (saved as `docker-compose.yml`) and `.env.example`
-- Generates secure credentials (JWT_SECRET, TOTP_ENCRYPTION_KEY, POSTGRES_PASSWORD)
-- Creates `.env` file with auto-generated secrets
-- Creates data directories (uses local directories for easy backup/migration)
-- Displays generated credentials for your reference
-
 #### Manual Deployment
-
-If you prefer manual setup:
 
 ```bash
 # 1. Clone the repository
 git clone https://github.com/SMOOONN/sub2api-xray.git
 cd sub2api-xray/deploy
 
-# 2. Copy environment configuration
+# 2. Copy environment configuration and restrict permissions
 cp .env.example .env
 chmod 600 .env
-
-# 3. Edit configuration (generate secure passwords)
 nano .env
 ```
 
-**Required configuration in `.env`:**
+**Key settings in `.env`** (generate secrets via `openssl rand -hex 32`):
 
 ```bash
 # PostgreSQL password (REQUIRED)
 POSTGRES_PASSWORD=your_secure_password_here
 
-# JWT Secret (RECOMMENDED - keeps users logged in after restart)
+# JWT Secret (RECOMMENDED - preserves user sessions across restarts)
 JWT_SECRET=your_jwt_secret_here
 
-# TOTP Encryption Key (RECOMMENDED - preserves 2FA after restart)
+# TOTP Encryption Key (RECOMMENDED - preserves 2FA secrets across restarts)
 TOTP_ENCRYPTION_KEY=your_totp_key_here
 
-# Optional: Admin account
-# Leave empty to auto-generate a random email (login username) and password, shown in logs on first startup.
-# Avoid guessable values such as admin@example.com: they are brute-force targets.
+# Optional: Initial admin account
+# Leave empty to auto-generate a random login email and password printed to logs on first startup.
+# Avoid guessable values such as admin@example.com.
 ADMIN_EMAIL=
 ADMIN_PASSWORD=
 
-# Optional: Custom port
+# Optional: Exposed host port
 SERVER_PORT=8080
 ```
 
-**Generate secure secrets:**
 ```bash
-# Generate JWT_SECRET
-openssl rand -hex 32
-
-# Generate TOTP_ENCRYPTION_KEY
-openssl rand -hex 32
-
-# Generate POSTGRES_PASSWORD
-openssl rand -hex 32
-```
-
-```bash
-# 4. Create data directories (for local version)
+# 3. Create local data directories (for docker-compose.local.yml)
 mkdir -p data postgres_data redis_data
 
-# 5. Start all services
-# Option A: Local directory version (recommended - easy migration)
+# 4. Start all services (local-directory version recommended for easy backup and migration)
 docker compose -f docker-compose.local.yml up -d
 
-# Option B: Named volumes version (simple setup)
-docker compose up -d
+# Or use named volumes for a simple setup: docker compose up -d
 
-# 6. Check status
+# 5. Check status and retrieve auto-generated admin credentials
 docker compose -f docker-compose.local.yml ps
-
-# 7. View logs
-docker compose -f docker-compose.local.yml logs -f sub2api
-```
-
-#### Deployment Versions
-
-| Version | Data Storage | Migration | Best For |
-|---------|-------------|-----------|----------|
-| **docker-compose.local.yml** | Local directories | ✅ Easy (tar entire directory) | Production, frequent backups |
-| **docker-compose.yml** | Named volumes | ⚠️ Requires docker commands | Simple setup |
-
-**Recommendation:** Use `docker-compose.local.yml` (deployed by script) for easier data management.
-
-#### Access
-
-Open `http://YOUR_SERVER_IP:8080` in your browser.
-
-If the admin email (login username) or password was auto-generated, find them in logs:
-```bash
 docker compose -f docker-compose.local.yml logs sub2api | grep "Generated admin"
 ```
 
-#### Upgrade
+| Compose File | Data Storage | Backup & Migration | Best For |
+|--------------|-------------|--------------------|----------|
+| **`docker-compose.local.yml`** | Local bind-mounted directories (`./data`, etc.) | Easy (`tar` entire folder) | Production, frequent backups |
+| **`docker-compose.yml`** | Docker named volumes | Requires Docker volume commands | Simple single-host testing |
 
-Back up the existing PostgreSQL, Redis, application data, and `.env` first. Select an available version on the [GitHub Release page](https://github.com/SMOOONN/sub2api-xray/releases), set the application image to `ghcr.io/smooonn/sub2api-xray:<published-tag>` in your Compose file, and replace only the application service. Keep the existing configuration, ports, and data mounts:
+#### Enabling Host Data Management (`datamanagementd`, Optional)
+
+To enable the host-level **Data Management** module in the Admin Dashboard, deploy the companion `datamanagementd` daemon on the host:
+
+- The main server probes `/tmp/sub2api-datamanagement.sock` and enables the feature only when the socket is reachable.
+- For Docker deployments, bind-mount the host socket to `/tmp/sub2api-datamanagement.sock` inside the app container. See [`deploy/DATAMANAGEMENTD_CN.md`](deploy/DATAMANAGEMENTD_CN.md) for setup details.
+
+#### Container Upgrade
+
+Back up PostgreSQL, Redis, `data/`, and `.env` first. Select a published tag on [GitHub Releases](https://github.com/SMOOONN/sub2api-xray/releases), pin the application image to `ghcr.io/smooonn/sub2api-xray:<published-tag>` in your Compose file, and **replace only the application service** while keeping existing databases, ports, and volume mounts intact:
 
 ```bash
 docker compose -f docker-compose.local.yml pull sub2api
 docker compose -f docker-compose.local.yml up -d --no-deps sub2api
 ```
 
-#### Easy Migration (Local Directory Version)
+#### Server Migration (Local Directory Version)
 
-Before starting on the target server, pull the same published application image from `ghcr.io/smooonn/sub2api-xray` or transfer it with docker save / docker load. The data archive does not include the image.
-
-When using `docker-compose.local.yml`, migrate to a new server easily:
+Ensure the target server can pull the same published `ghcr.io/smooonn/sub2api-xray` tag (or transfer it via `docker save` / `docker load`, as the data archive does not include container images):
 
 ```bash
 # On source server
@@ -311,39 +354,21 @@ docker compose -f docker-compose.local.yml down
 cd ..
 tar czf sub2api-complete.tar.gz sub2api-deploy/
 
-# Transfer to new server
+# Transfer to target server and start
 scp sub2api-complete.tar.gz user@new-server:/path/
-
-# On new server
+# On target server:
 tar xzf sub2api-complete.tar.gz
 cd sub2api-deploy/
 docker compose -f docker-compose.local.yml up -d
 ```
 
-#### Useful Commands
-
-```bash
-# Stop all services
-docker compose -f docker-compose.local.yml down
-
-# Restart
-docker compose -f docker-compose.local.yml restart
-
-# View all logs
-docker compose -f docker-compose.local.yml logs -f
-
-# Remove all data (caution!)
-docker compose -f docker-compose.local.yml down
-rm -rf data/ postgres_data/ redis_data/
-```
+Common Compose commands: `docker compose -f docker-compose.local.yml restart` (restart), `docker compose -f docker-compose.local.yml logs -f` (follow all logs), and `docker compose -f docker-compose.local.yml down` (stop and remove containers).
 
 ---
 
 ### Method 3: Apple container (macOS)
 
-Apple container uses `ghcr.io/smooonn/sub2api-xray`. If setting `APPLE_CONTAINER_SUB2API_IMAGE`, select a published tag compatible with your architecture.
-
-Apple-silicon Macs running macOS 26 can run the full Sub2API, PostgreSQL, and Redis stack with Apple `container` 1.1.0 or newer:
+Apple-silicon Macs running macOS 26 can run the full Sub2API Xray, PostgreSQL, and Redis stack natively with Apple `container` `1.1.0+` (defaults to `ghcr.io/smooonn/sub2api-xray`; if overriding `APPLE_CONTAINER_SUB2API_IMAGE`, select an `arm64`-compatible published tag):
 
 ```bash
 git clone https://github.com/SMOOONN/sub2api-xray.git
@@ -353,20 +378,17 @@ cd sub2api-xray/deploy
 ./apple-container.sh status
 ```
 
-This is an operator-managed local workflow; Docker Compose remains the recommended production path. See [deploy/APPLE_CONTAINER.md](deploy/APPLE_CONTAINER.md) for lifecycle commands, persistence, upgrades, and runtime limitations.
+This workflow targets local development and operator-managed environments without automatic host-reboot supervision; Docker Compose remains recommended for production. See [`deploy/APPLE_CONTAINER.md`](deploy/APPLE_CONTAINER.md) for lifecycle commands, persistence, and runtime limitations.
 
 ---
 
-### Method 4: Build from Source
-
-Build and run from source code for development or customization.
+### Method 4: Build from Source & Advanced Configuration
 
 #### Prerequisites
 
-- Go 1.27.5+
-- Node.js 24+
-- PostgreSQL 15+
-- Redis 7+
+- Go `1.27.5+`
+- Node.js `24+` and `pnpm@9.15.9`
+- PostgreSQL `15+` and Redis `7+`
 
 #### Build Steps
 
@@ -375,30 +397,35 @@ Build and run from source code for development or customization.
 git clone https://github.com/SMOOONN/sub2api-xray.git
 cd sub2api-xray
 
-# 2. Install pnpm (if not already installed)
+# 2. Install pinned pnpm and build frontend (runs i18n checks and typecheck automatically)
 npm install -g pnpm@9.15.9
-
-# 3. Build frontend
 cd frontend
 pnpm install --frozen-lockfile
 pnpm run build
-# Output will be in ../backend/internal/web/dist/
+# Output is written to ../backend/internal/web/dist/
 
-# 4. Build backend with embedded frontend
+# 3. Build backend binary with embedded frontend
 cd ../backend
 VERSION="$(./scripts/resolve-version.sh)"
 go build -tags embed -ldflags="-X main.Version=${VERSION}" -o sub2api ./cmd/server
-
-# 5. Create configuration file
-cp ../deploy/config.example.yaml ./config.yaml
-
-# 6. Edit configuration
-nano config.yaml
 ```
 
-> **Note:** The `-tags embed` flag embeds the frontend into the binary. Without this flag, the binary will not serve the frontend UI.
+> **Note**: `-tags embed` is required to bundle the web UI into the binary. After modifying `backend/ent/schema` or Wire providers, regenerate code with `go generate ./ent` and `go generate ./cmd/server`. For hot-reload development, run `go run ./cmd/server` and `pnpm run dev` separately.
 
-**Key configuration in `config.yaml`:**
+#### ⚠️ Creating the Initial Admin Account vs. `config.yaml`
+
+For binary deployments, the initial admin account is **created exclusively via the web Setup Wizard on first run** (`default.admin_email` / `default.admin_password` in `config.yaml` are retained only for historical template compatibility and do not seed an admin user):
+
+1. **Recommended**: Do **not** pre-create `config.yaml`. Run `./sub2api` directly and visit `http://localhost:8080` so the Setup Wizard configures PostgreSQL, Redis, and the admin account and writes `config.yaml` automatically.
+2. **If `config.yaml` already exists**: First run skips the wizard and boots with an empty `users` table. Temporarily move `config.yaml` aside to trigger the wizard, then restore your custom settings:
+   ```bash
+   mv config.yaml config.yaml.bak
+   ./sub2api        # Complete the wizard at http://localhost:8080, then stop with Ctrl+C
+   mv config.yaml.bak config.yaml
+   ./sub2api        # Restart in normal mode and log in with the newly created admin
+   ```
+
+**Core `config.yaml` structure** (see [`deploy/config.example.yaml`](deploy/config.example.yaml) for the complete reference):
 
 ```yaml
 server:
@@ -430,288 +457,145 @@ default:
   rate_multiplier: 1.0
 ```
 
-Additional security-related options are available in `config.yaml`:
+#### Security, Trust Boundaries & Defense-in-Depth
 
-- `cors.allowed_origins` for CORS allowlist
-- `security.url_allowlist` for upstream/pricing/CRS host allowlists
-- `security.url_allowlist.enabled` to disable URL validation (use with caution)
-- `security.url_allowlist.allow_insecure_http` to allow HTTP URLs when validation is disabled
-- `security.url_allowlist.allow_private_hosts` to allow private/local IP addresses
-- `security.response_headers.enabled` to enable configurable response header filtering (disabled uses default allowlist)
-- `security.csp` to control Content-Security-Policy headers
-- `billing.circuit_breaker` to fail closed on billing errors
-- `security.trust_forwarded_ip_for_api_key_acl` enables legacy raw forwarded-header takeover (enabled by default for upgrade compatibility); disable it to enforce `server.trusted_proxies`, which should contain only the exact proxy CIDRs that connect directly to Sub2API
-- `security.forwarded_client_ip_headers` configures up to 16 third-party CDN client-IP header names; they are checked in order before the built-in headers only while legacy takeover is enabled
-- `turnstile.required` to require Turnstile in release mode
+- **Edge Proxies & Trusted Client IPs**:
+  - `security.trust_forwarded_ip_for_api_key_acl`: Controls legacy raw forwarded-header takeover (enabled by default on upgraded systems for compatibility). Disable it (`false`) in hardened production deployments to strictly enforce `server.trusted_proxies` containing only exact reverse-proxy CIDRs directly connected to Sub2API.
+  - `security.forwarded_client_ip_headers` (or `SECURITY_FORWARDED_CLIENT_IP_HEADERS=True-Client-IP,X-CDN-Client-IP`): Configures up to 16 validated, canonicalized, de-duplicated CDN client-IP headers (hot-updatable in Admin Security Settings), evaluated before built-in headers only while legacy takeover is active. When takeover is enabled, firewall the origin to CDN/proxy IPs and ensure edge proxies overwrite all trusted client-IP headers. See [`deploy/EDGE_SECURITY.md`](deploy/EDGE_SECURITY.md).
+- **URL Allowlist & HTTPS Enforcement**:
+  - When `security.url_allowlist.enabled=false`, minimal validation is used and **`http://` URLs are allowed by default** for local development convenience (exposing plaintext credentials and MITM risk). For production, explicitly enforce HTTPS:
+    ```yaml
+    security:
+      url_allowlist:
+        enabled: false
+        allow_insecure_http: false   # Or env SECURITY_URL_ALLOWLIST_ALLOW_INSECURE_HTTP=false
+    ```
+  - If disabling URL validation or response header filtering (`security.response_headers.enabled`), enforce network-layer egress allowlists, block private/loopback/link-local ranges, and require outbound TLS.
+- **Gateway Defense-in-Depth**:
+  - Configure `cors.allowed_origins`, `security.csp`, `turnstile.required`, and `billing.circuit_breaker` (fail-closed on billing errors).
+  - `gateway.upstream_response_read_max_bytes` (default `8MB`) and `gateway.proxy_probe_response_read_max_bytes` (default `1MB`) cap non-streaming response memory; keep `gateway.gemini_debug_response_headers: false` outside short debugging sessions.
+  - Built-in server-side rate limiters protect `/auth/register`, `/auth/login`, `/auth/login/2fa`, and `/auth/send-verify-code` (fail-closed if Redis fails), ideally paired with an upstream WAF/CDN.
 
-Custom client-IP headers can be set in YAML or as a comma-separated environment variable:
+#### OpenAI Responses WebSocket & Upstream HTTP/2 Strategy
 
-```bash
-SECURITY_FORWARDED_CLIENT_IP_HEADERS=True-Client-IP,X-CDN-Client-IP
-```
+- **Client WebSocket Ingress Safeguards** (`gateway.openai_ws`, independent of per-turn user/account concurrency slots):
+  ```yaml
+  gateway:
+    openai_ws:
+      # Total deadline (seconds) to receive and decompress the first client message; raise to 120-300 for slow/image-heavy links
+      client_first_message_timeout_seconds: 30
+      # Close client sockets idle between completed turns (seconds; 0 disables)
+      ingress_inter_turn_idle_timeout_seconds: 300
+      # Distributed per-API-key live ingress session cap coordinated via 60s Redis leases (0 disables)
+      max_ingress_connections_per_api_key: 64
+      # Enable the account-level WebSocket mode routing switch (e.g. for account-level http_bridge mode)
+      mode_router_v2_enabled: true
+  ```
+- **Force Upstream HTTP/SSE**: When an egress network or proxy repeatedly drops upstream OpenAI Responses WebSockets, set `GATEWAY_OPENAI_WS_FORCE_HTTP=true` (YAML: `gateway.openai_ws.force_http: true`) in your persisted `.env` or `config.yaml` to route upstream Responses traffic over HTTP/SSE globally without requiring `mode_router_v2_enabled` or changing client-facing protocols.
+- **Upstream HTTP/2 & Automatic Proxy Fallback**: `gateway.openai_http2.enabled` (`GATEWAY_OPENAI_HTTP2_ENABLED`) is enabled by default. With `allow_proxy_fallback_to_http1: true`, proxies over `http`, `https`, `socks5`, and `socks5h` (including Xray / sing-box local SOCKS5 endpoints) that trigger HTTP/2 handshake or stream-read protocol errors automatically downgrade to HTTP/1.1 for the fallback TTL. Set `GATEWAY_OPENAI_HTTP2_ENABLED=false` to force HTTP/1.1 globally.
 
-Header names are validated, canonicalized, and de-duplicated. The admin security settings can update the list without a restart; new installations persist YAML/environment defaults and existing installations backfill a missing database value. When legacy takeover is disabled, all custom and built-in raw forwarding headers are ignored and Gin uses only `server.trusted_proxies`. While takeover is enabled, firewall the origin to CDN/proxy addresses and make the edge overwrite every trusted client-IP header. See [`deploy/EDGE_SECURITY.md`](deploy/EDGE_SECURITY.md) for the complete migration and trust-boundary rules.
+#### Downstream HTTP/2 Cleartext (`h2c`) & HTTP/1.1 Fallback
 
-**⚠️ Security Warning: HTTP URL Configuration**
-
-When `security.url_allowlist.enabled=false`, the system performs minimal URL validation and **allows HTTP URLs by default** (dev-friendly mode; Docker Compose deployments use the same default). For production, explicitly tighten this to HTTPS-only:
-
-```yaml
-security:
-  url_allowlist:
-    enabled: false                # Disable allowlist checks
-    allow_insecure_http: false    # HTTPS only (recommended for production)
-```
-
-**Or via environment variable:**
-
-```bash
-SECURITY_URL_ALLOWLIST_ENABLED=false
-SECURITY_URL_ALLOWLIST_ALLOW_INSECURE_HTTP=false
-```
-
-**Risks of allowing HTTP:**
-- API keys and data transmitted in **plaintext** (vulnerable to interception)
-- Susceptible to **man-in-the-middle (MITM) attacks**
-- **NOT suitable for production** environments
-
-**When to use HTTP:**
-- ✅ Development/testing with local servers (http://localhost)
-- ✅ Internal networks with trusted endpoints
-- ✅ Testing account connectivity before obtaining HTTPS
-- ❌ Production environments (use HTTPS only)
-
-**Example error for HTTP URLs when `allow_insecure_http: false` is set:**
-```
-Invalid base URL: invalid url scheme: http
-```
-
-If you disable URL validation or response header filtering, harden your network layer:
-- Enforce an egress allowlist for upstream domains/IPs
-- Block private/loopback/link-local ranges
-- Enforce TLS-only outbound traffic
-- Strip sensitive upstream response headers at the proxy
-
-#### OpenAI Responses WebSocket ingress limits
-
-`gateway.openai_ws` bounds the lifetime and aggregate count of client-facing
-Responses WebSocket sessions. These safeguards apply independently from
-per-turn user and account concurrency slots, which are released between turns.
-
-```yaml
-gateway:
-  openai_ws:
-    # Total time to receive and decompress the first client message.
-    client_first_message_timeout_seconds: 30
-    # Close a client socket idle between completed turns; 0 disables this safeguard.
-    ingress_inter_turn_idle_timeout_seconds: 300
-    # Distributed API-key limit for live client ingress sessions; 0 disables it.
-    max_ingress_connections_per_api_key: 64
-```
-
-The first-message timeout is a total read deadline. Deployments that accept
-large contexts or image-heavy requests over slower links can raise it to
-120-300 seconds. It expires before HTTP bridge routing, so bridge mode does not
-override this limit.
-
-The connection cap is coordinated through Redis using a 60-second lease that
-is refreshed every 20 seconds. A process that cannot confirm a lease for a
-full lease lifetime closes its local WebSocket rather than continuing outside
-the global cap.
-
-Enable the v2 mode router before selecting an account-level WS mode such as
-`http_bridge`:
-
-```yaml
-gateway:
-  openai_ws:
-    mode_router_v2_enabled: true
-```
-
-Or set `GATEWAY_OPENAI_WS_MODE_ROUTER_V2_ENABLED=true` in the environment.
-Use `http_bridge` for client-WebSocket/upstream-HTTP operation when rolling out
-or mitigating upstream WebSocket issues.
-
-#### ⚠️ Important: Creating the Admin Account
-
-The initial admin account is **only created via the setup wizard** (served at `http://<host>:8080` on first run). The `default.admin_email` / `default.admin_password` fields in `config.yaml` are **not used** to create it — they exist in the template for historical reasons.
-
-Because step 5 above pre-creates `config.yaml`, the setup wizard will be **skipped on first run**: the server detects an existing config and boots straight into normal mode with an empty `users` table, so the first login attempt fails with `invalid email or password`.
-
-**Two ways to create the admin account:**
-
-1. **Recommended — let the wizard generate `config.yaml`:** Skip step 5 (do not run the `cp`). Start `./sub2api` directly; the setup wizard at `http://localhost:8080` walks you through database, Redis, and admin account setup, then writes `config.yaml` for you.
-
-2. **If you already created `config.yaml`:** Temporarily move it aside so the wizard can trigger on first run, then restore it afterwards:
-   ```bash
-   mv config.yaml config.yaml.bak
-   ./sub2api        # wizard runs at http://localhost:8080 and writes a fresh config.yaml
-   # stop the server (Ctrl+C) once the wizard completes, then restore your config:
-   mv config.yaml.bak config.yaml
-   ./sub2api        # restart in normal mode and log in with the admin you just created
-   ```
+The plaintext server port enables `h2c` by default (optimizing internal reverse-proxy multiplexing, e.g. Caddy `versions h2c h1`) while retaining full HTTP/1.1 fallback for WebSocket upgrades and legacy clients:
 
 ```bash
-# 6. Run the application
-./sub2api
-```
-
-#### Development Mode
-
-```bash
-# Backend (with hot reload)
-cd backend
-go run ./cmd/server
-
-# Frontend (with hot reload)
-cd frontend
-pnpm run dev
-```
-
-#### Code Generation
-
-When editing `backend/ent/schema`, regenerate Ent + Wire:
-
-```bash
-cd backend
-go generate ./ent
-go generate ./cmd/server
+curl --http2-prior-knowledge -I http://localhost:8080/health
+curl --http1.1 -I http://localhost:8080/health
 ```
 
 ---
 
-## Simple Mode
+## Run Modes & Gateway Configuration Guides
 
-Simple Mode is designed for individual developers or internal teams who want quick access without full SaaS features.
+### Simple Mode
 
-- Enable: Set environment variable `RUN_MODE=simple`
-- Default groups are seeded on each startup. Set `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS=false` (or YAML `simple_mode.auto_create_default_groups: false`) to manage groups yourself. The default is `true`; disabling it does not delete existing groups or change runtime auto-binding or admin concurrency setup.
-- Difference: Hides SaaS-related features and skips billing process
-- Optional key windows: Set `SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED=true` to enforce each API key's configured 5-hour, daily, and 7-day spending windows. The default is `false`; balance and subscription debit remain bypassed when enabled.
-- Window enforcement uses the database as its source of truth and records only API-key window usage. It is a post-request soft cap, so concurrent in-flight requests can overshoot by their final costs. Historical simple-mode usage is not backfilled.
-- Security note: In production, you must also set `SIMPLE_MODE_CONFIRM=true` to allow startup
+Simple Mode is tailored for individual developers or trusted internal teams who want streamlined gateway access without SaaS billing UI or balance/subscription deductions:
 
----
+- **Enable**: Set `RUN_MODE=simple` (in `release` mode, `SIMPLE_MODE_CONFIRM=true` is also required to start).
+- **Default Group Seeding**: `SIMPLE_MODE_AUTO_CREATE_DEFAULT_GROUPS` (YAML: `simple_mode.auto_create_default_groups`, default `true`) seeds default groups on startup; set `false` to manage groups manually without deleting existing groups.
+- **Group-Scoped Isolation**: Set `SIMPLE_MODE_GROUP_ISOLATION=true` (YAML: `simple_mode.group_isolation: true`) to restrict group-bound API keys to their bound group and unbound keys to ungrouped accounts.
+- **Optional API-Key Spending Windows**: Set `SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED=true` (default `false`) to enforce per-key 5-hour, daily, and 7-day spending windows backed by PostgreSQL (a post-request soft cap; concurrent in-flight requests may slightly overshoot, historical usage is not backfilled, and balance/subscription debits remain bypassed).
 
-## OpenAI Image Output Formats
+### Nginx Reverse Proxy Note
 
-On `/v1/images/generations` and `/v1/images/edits`, OAuth / Setup Token requests use the Codex-native Images endpoints when the mapped upstream model is a supported GPT Image 1.5, 2, 2.5, or 2.6 model. Models before 2.6 can fall back to Responses if the native endpoint returns 404 or 405.
+When placing Nginx in front of Sub2API (or CRS) for Codex CLI traffic, enable underscore headers inside the `http` block; otherwise Nginx strips headers like `session_id` and breaks multi-account sticky session routing:
 
-Sub2API forwards `output_format` and `output_compression`, but whether they take effect depends on the upstream account and endpoint. An upstream may reject a format with a 4xx error or return HTTP 200 with a different format: for example, requesting `jpeg` or `svg` can yield `output_format: "png"` and PNG data. This behavior has also been reported for `gpt-image-2.5-flare` requests for `jpeg`.
+```nginx
+underscores_in_headers on;
+```
 
-Before saving or serving an image, compare the returned `output_format` (including any per-image value) with the request and verify the actual image format. Use the actual output format for the filename extension and MIME type. A successful response containing a different format retains its status, image content, and usage; it can still incur charges. Automatically retrying may generate and bill another image.
+### Codex Fast/Flex Policy
 
----
+`Settings -> Gateway -> OpenAI Fast/Flex Policy` governs the incoming request body's `service_tier` field (covering `priority`/`fast`, `ultrafast`, and `flex`; it does not alter the Codex client's local model catalog):
 
-## Asynchronous Image Tasks
+- `pass`: Preserves the client's `service_tier` (`fast` is normalized to upstream `priority`).
+- `filter`: Strips `service_tier` and forwards at standard priority.
+- `block`: Rejects matching Fast / Flex requests.
+- `force_priority`: Forces matching requests to `priority` (billed at Priority/Fast rates). For upgrade safety, `all` matches only requests with an explicit tier; add a `service_tier=missing + force_priority` rule to upgrade omitted-tier OpenAI requests as well (non-OpenAI providers never inject a default tier).
 
-Long-running OpenAI/Grok image generation and editing can be submitted through `/v1/images/generations/async` or `/v1/images/edits/async`, then polled at `/v1/images/tasks/{task_id}` without holding a CDN connection open. See [Asynchronous Image Tasks](docs/ASYNC_IMAGE_TASKS.md) for request and response examples.
-
----
-
-## Grok / xAI Support
-
-Sub2API supports both Grok subscription accounts through xAI OAuth and standard xAI API-key accounts. Both account types forward OpenAI-compatible Responses traffic to xAI.
-
-### Supported Scope
-
-- Platform name: `grok`
-- Account types: OAuth subscription accounts and xAI API-key accounts
-- Public Responses targets: `/v1/responses`, `/responses`, and `/backend-api/codex/responses`, forwarded to the Grok subscription proxy for OAuth accounts or `https://api.x.ai/v1/responses` for API-key accounts
-- Public Claude-compatible target: `/v1/messages`, converted to xAI Responses and returned as Anthropic Messages output for Claude CLI style clients
-- Public Chat Completions targets: `/v1/chat/completions` and `/chat/completions`, forwarded to the account-type-specific xAI upstream
-- Codex CLI style Responses WebSocket ingress is accepted on the Responses targets and bridged to xAI HTTP/SSE Responses upstream
-- Text models: `grok-4.5`, `grok-4.3`, `grok-build-0.1`, `grok-composer-2.5-fast`, `grok-4.20-0309-reasoning`, `grok-4.20-0309-non-reasoning`, and `grok-4.20-multi-agent-0309`
-- Media targets for Grok groups: `/v1/images/generations`, `/images/generations`, `/v1/images/edits`, `/images/edits`, `/v1/videos/generations`, `/videos/generations`, `/v1/videos/edits`, `/videos/edits`, `/v1/videos/extensions`, `/videos/extensions`, `/v1/videos/{request_id}`, and `/videos/{request_id}`. Generation, editing, and extension requests require the group image-generation permission.
-- Media models: `grok-imagine`, `grok-imagine-image-quality`, `grok-imagine-image`, `grok-imagine-edit`, `grok-imagine-video`, and `grok-imagine-video-1.5`
-- JSON image-edit and video-generation requests accept image references in `image`, `images`, `reference_images`, and `mask` objects. Use `url` for xAI-compatible payloads; the legacy `image_url` field remains accepted and is normalized to `url` before forwarding.
-- Out of scope for this provider: TTS, transcription, browser automation, cookies, and Grok web scraping
-
-### OAuth Configuration
-
-The Grok OAuth flow uses PKCE and does not require committing private secrets. The default client details follow the public xAI OAuth flow used by compatible clients, and every value can be overridden by environment variable:
-
-| Variable | Default |
-|----------|---------|
-| `XAI_OAUTH_CLIENT_ID` | Public xAI OAuth client ID |
-| `XAI_OAUTH_SCOPE` | `openid profile email offline_access grok-cli:access api:access` |
-| `XAI_OAUTH_REDIRECT_URI` | `http://127.0.0.1:56121/callback` |
-| `XAI_OAUTH_AUTHORIZE_URL` | `https://auth.x.ai/oauth2/authorize` |
-| `XAI_OAUTH_TOKEN_URL` | `https://auth.x.ai/oauth2/token` |
-| `XAI_BASE_URL` | `https://api.x.ai/v1`; runtime-diagnostics override (account `base_url` controls request forwarding) |
-| `XAI_GROK_CLI_VERSION` | `0.2.114`; optional override for the client identity sent to `cli-chat-proxy.grok.com`. The pinned value is also the floor: an override below it is dropped |
-
-Administrators can create Grok OAuth or API-key accounts from the dashboard. OAuth authorization and reauthorization are also available through the admin API:
-
-| Endpoint | Purpose |
-|----------|---------|
-| `POST /api/v1/admin/grok/oauth/auth-url` | Generate an xAI OAuth authorization URL |
-| `POST /api/v1/admin/grok/oauth/exchange-code` | Exchange a callback URL, query string, or code for OAuth credentials |
-| `POST /api/v1/admin/grok/oauth/refresh-token` | Validate or refresh a Grok refresh token |
-| `POST /api/v1/admin/grok/accounts/:id/refresh` | Refresh an existing Grok account |
-
-OAuth credential storage reuses the existing account JSON fields: `access_token`, `refresh_token`, `token_type`, `expires_at`, `base_url`, optional `email`, optional `subscription_tier`, and `entitlement_status`. OAuth inference defaults to `https://cli-chat-proxy.grok.com/v1`; existing OAuth accounts that stored the old `https://api.x.ai/v1` default are redirected to the subscription proxy at runtime. Explicit custom upstreams remain unchanged.
-
-For API-key accounts, select **Grok → API Key** in the create-account dialog. The official base URL defaults to `https://api.x.ai/v1`; credentials use the existing `base_url` and `api_key` account fields. OAuth accounts continue to use the subscription flow above.
-
-### Grok Build CLI Configuration
-
-1. In the Sub2API admin dashboard, add either a `grok` OAuth account and complete xAI authorization, or add a Grok API-key account.
-2. Create a Grok group, attach the account to it, then create a Sub2API API key assigned to that group.
-3. In the user API-key page, click **Use Key** and select **Grok CLI**. The modal generates the correct file and base URL for macOS/Linux or Windows. It also provides an OpenCode configuration on the **OpenCode** tab.
-4. If configuring manually, save the following as `~/.grok/config.toml` (Windows: `%USERPROFILE%\.grok\config.toml`):
+Codex CLI displays `/fast` only when its active model catalog declares `additional_speed_tiers: ["fast"]`. Even when the UI toggle is hidden, clients can send Fast requests explicitly in `~/.codex/config.toml` and verify `service_tier = priority` in Sub2API usage logs:
 
 ```toml
-[models]
-default = "grok"
-web_search = "grok"
+service_tier = "fast"
 
-[model."grok"]
-model = "grok-4.5"
-base_url = "https://your-sub2api.example.com/v1"
-name = "Grok 4.5"
-api_key = "sk-your-sub2api-key"
-api_backend = "responses"
-context_window = 1000000
-supports_backend_search = true
+[features]
+fast_mode = true
 ```
 
-Back up an existing `config.toml` before merging the entry. The file contains a Sub2API API key, so keep it private and restrict its permissions where supported. Verify the effective configuration and make a smoke request:
+### Remote Management MCP Server (OAuth)
+
+Sub2API embeds a remote management MCP server over **Streamable HTTP + OAuth 2.1 Authorization Code / S256 PKCE**, disabled by default. It activates only when an explicit root-level HTTPS URL is configured (subpath deployments are unsupported and the URL is never inferred from request `Host` headers):
 
 ```bash
-grok inspect
-grok -p "Reply with sub2api-ok" -m grok
+MCP_PUBLIC_URL=https://api.example.com/api/v1/mcp
 ```
 
-The `base_url` above is the public Sub2API URL ending in `/v1`, not `api.x.ai` or the internal xAI OAuth proxy URL.
-
-### Usage And Quota Display
-
-xAI quota is passive. Sub2API does not invent subscription quota values; it records whitelisted xAI rate-limit headers from successful or rate-limited upstream responses when xAI sends them. Before the first usable upstream response, the dashboard shows quota as unknown and still displays local Sub2API usage stats.
-
-`401` responses temporarily remove accounts with invalid credentials from scheduling. `403` responses are treated as access or entitlement failures instead of token-refresh loops. `429` responses use `Retry-After` or a short cooldown to temporarily remove the account from scheduling.
-
-New Grok image and video generation requests use a media-specific eligibility check. API-key accounts remain eligible. OAuth accounts with explicit Free or forbidden billing evidence are excluded from new media generation. Missing or malformed observations are probed before dispatch; a successful but incomplete billing response is treated as `billing_inconclusive` and remains eligible for backwards compatibility, because an unknown billing schema is not proof that the account lacks media entitlement. Operators can quarantine a known-bad account with `extra.grok_media_eligible=false` or force-enable a verified account with `true`. Imports run the billing-first quota probe proactively. Chat requests and video status lookups are not affected by this media-only quarantine. If no eligible account remains, the media endpoint returns HTTP `503` with error type `grok_media_no_eligible_account`.
-
-Administrators can override automatic media eligibility through the account create/update API by setting `extra.grok_media_eligible` to `false` (exclude) or `true` (force eligible). On update, set it to `null` to remove the override and return to automatic probe-based behavior; omitting the field preserves the current override. A weekly allowance period alone is not treated as a paid tier signal. Successful image responses must contain at least one actual image output; empty HTTP `200` responses trigger account failover instead of being counted and returned as successful generations.
+Compatible MCP clients register dynamically and open a browser consent screen supporting **Personal / Admin scope** and **Read-only / Read-write** permissions (granting Admin Read-write always requires active TOTP and step-up verification)—no static management tokens needed. Users can review and revoke authorized MCP apps under **MCP Connection** (`/settings/mcp`). See [`docs/mcp.md`](docs/mcp.md).
 
 ---
 
-## TypeSafe / Jev Support
+## Provider & Model Guides
 
-Sub2API supports TypeSafe and Ollama Cloud API-key accounts through the native, non-streaming System One protocol.
+### OpenAI Image Models & Asynchronous Image Tasks
 
-- Platforms: `typesafe` and `ollama_cloud`; account type: API Key
-- Default upstream: `https://api.typesafe.ai` for TypeSafe; Ollama Cloud accounts use their configured Ollama Cloud upstream
-- Public endpoint: `POST /v1/systemone`, the native System One protocol endpoint; it is not limited to a single model name
-- Models: for TypeSafe accounts, public models are the keys of `credentials.model_mapping` (an empty mapping defaults to `jev-latest`, which `/v1/models` also returns for TypeSafe groups). This allows e.g. `jev-1.16.0` as a public model, or mapping `jev-latest` → `jev-1.16.0`.
-- Ollama Cloud API-key accounts can also serve `/v1/systemone` for models declared via `model_mapping` keys or `extra.allowed_models` (for example the System One model `clef-2`).
-- Models must be priceable (base, group, or channel pricing); unpriced models are rejected with HTTP `400` before any upstream call.
-- Questions: `noul`, `choice`, and `score`
+- **Supported Models & Routing**: Supports `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` (including `2026-09-08` snapshots), and `1.5` / `2` series on `/v1/images/generations` and `/v1/images/edits`. Preserves explicit `complexity` (`low` / `medium` / `high`, never injected when omitted), `quality`, custom dimensions, edit `markup`, GIF frame options, SVG options, and image usage breakdowns.
+- **Native Endpoints & Fallback**: OAuth / Setup Token requests for `1.5`, `2`, `2.5`, and `2.6` use Codex-native Images endpoints; models prior to `2.6` fall back to Responses `image_generation` bridging on `404`/`405` (controlled by `SUB2API_IMAGES_MAIN_MODEL`, default `gpt-5.6-luna`), while `2.6` does not fall back to avoid dropping model-specific capabilities. Built-in fallback token/image rates are included; existing explicit group allowlists or account mappings must add new models manually.
+- **Output Format Verification**: `output_format` and `output_compression` are forwarded, but upstreams may reject a format with `4xx` or return HTTP `200` with `png` bytes even when `jpeg` or `svg` was requested. Always inspect the returned `output_format` and actual image bytes before setting file extensions or MIME types—successful responses still incur charges, and automatic retries can double-bill.
+- **Asynchronous Image Tasks (Avoiding CDN `524` Timeouts)**: When S3-compatible object storage is enabled (`image_storage.enabled: true` or **Database Backup → Async image object storage**), clients can submit long-running OpenAI / Grok image requests to `POST /v1/images/generations/async` or `POST /v1/images/edits/async` and poll `GET /v1/images/tasks/{task_id}` (default terminal TTL `image_task_result_ttl_seconds: 86400`). See [`docs/ASYNC_IMAGE_TASKS.md`](docs/ASYNC_IMAGE_TASKS.md).
 
-Requests and successful responses retain the native System One JSON structure. This endpoint is not compatible with Chat Completions, Responses, Anthropic Messages, or streaming clients.
+### Grok / xAI Support
 
-Question validation follows the TypeSafe OpenAPI wire schema (also used by SDK v0.5.7). `instructions` may be omitted or `null` for all question types. Noul `criteria` may be omitted or `null`; its `true`/`false` descriptions and Choice descriptions accept strings, objects, arrays, or `null`. Score `criteria` must be a non-empty array of string, object, or array descriptions; a single level is valid. SDK integer-keyed Score maps are normalized to arrays by the SDK before sending.
+Sub2API supports both **Grok subscription accounts (xAI PKCE OAuth)** and **standard xAI API-key accounts** (platform `grok`):
+
+- **Endpoints & Models**:
+  - Responses: `/v1/responses`, `/responses`, and `/backend-api/codex/responses` (accepts Codex CLI Responses WebSocket ingress and bridges to xAI HTTP/SSE; OAuth defaults to `https://cli-chat-proxy.grok.com/v1`, API Key defaults to `https://api.x.ai/v1`).
+  - Claude & Chat Compatibility: `/v1/messages` (translated to xAI Responses and returned as Anthropic Messages), `/v1/chat/completions`, and `/chat/completions`.
+  - Text Models: `grok-4.5`, `grok-4.3`, `grok-build-0.1`, `grok-composer-2.5-fast`, `grok-4.20-0309-reasoning`, `grok-4.20-0309-non-reasoning`, `grok-4.20-multi-agent-0309`.
+  - Media Endpoints & Models (requires group image-generation permission): `/v1/images/generations`, `/v1/images/edits`, `/v1/videos/generations`, `/v1/videos/edits`, `/v1/videos/extensions`, `/v1/videos/{request_id}` (plus unprefixed aliases), supporting `grok-imagine`, `grok-imagine-image-quality`, `grok-imagine-image`, `grok-imagine-image-2.0`, `grok-imagine-edit`, `grok-imagine-video`, and `grok-imagine-video-1.5` (legacy `image_url` references are normalized to `url`). TTS, transcription, and web scraping are out of scope.
+- **Optional OAuth Environment Overrides & Admin Endpoints**: Public PKCE defaults can be overridden via `XAI_OAUTH_CLIENT_ID`, `XAI_OAUTH_SCOPE`, `XAI_OAUTH_REDIRECT_URI`, `XAI_OAUTH_AUTHORIZE_URL`, `XAI_OAUTH_TOKEN_URL`, `XAI_BASE_URL`, and `XAI_GROK_CLI_VERSION` (minimum floor `0.2.114`); Admin API endpoints are available at `/api/v1/admin/grok/oauth/{auth-url,exchange-code,refresh-token}` and `POST /api/v1/admin/grok/accounts/:id/refresh`.
+- **Grok Build CLI Configuration**: Click **Use Key → Grok CLI** (or the **OpenCode** tab) on the API Keys page to generate configuration automatically, or save `~/.grok/config.toml` (Windows: `%USERPROFILE%\.grok\config.toml`), then verify with `grok inspect` and `grok -p "Reply with sub2api-ok" -m grok`:
+  ```toml
+  [models]
+  default = "grok"
+  web_search = "grok"
+
+  [model."grok"]
+  model = "grok-4.5"
+  base_url = "https://your-sub2api.example.com/v1"
+  name = "Grok 4.5"
+  api_key = "sk-your-sub2api-key"
+  api_backend = "responses"
+  context_window = 1000000
+  supports_backend_search = true
+  ```
+- **Quota & Media Eligibility**: Quota display passively records whitelisted xAI rate-limit headers without inventing totals; `401`/`403`/`429` trigger credential quarantine, entitlement handling, or `Retry-After` cooldowns. Media generation probes billing eligibility automatically (excluding explicit Free/forbidden OAuth accounts from new media tasks without affecting chat or video status lookups; returns HTTP `503` with `grok_media_no_eligible_account` if no eligible account remains; admins can set `extra.grok_media_eligible` to `true`, `false`, or `null`; empty HTTP `200` image responses fail over instead of counting as successes).
+
+### TypeSafe / Jev & System One Protocol
+
+Sub2API supports **TypeSafe** (`typesafe`, default upstream `https://api.typesafe.ai`) and **Ollama Cloud** (`ollama_cloud`) API-key accounts over the native, non-streaming System One endpoint `POST /v1/systemone`:
+
+- **Models & Pricing**: TypeSafe public models come from `credentials.model_mapping` keys (defaulting to `jev-latest` when empty); Ollama Cloud exposes models declared via `model_mapping` keys or `extra.allowed_models` (e.g. `clef-2`). Built-in standard rates are `$0.042 / 1M input tokens` (`$0` output) for `jev-latest` / `jev-*` / `jev-preview`, and `$0.24 / 1M input tokens` (`$0` output) for `clef` / `clef-2` (overridable via base, group, or channel pricing; unpriced models are rejected with HTTP `400` before any upstream call).
+- **Schema & Failover**: Requests and responses preserve the native System One JSON schema (TypeSafe OpenAPI / SDK v0.5.7, supporting `noul`, `choice`, and `score` questions) and return `404` on Chat Completions, Messages, or Responses endpoints. Upstream `401`/`402`/`403`/`429`/`529`/`5xx` and transport errors fail over per account error policy, while client request errors (`400`/`413`/`422`) return immediately without switching accounts.
 
 ```bash
 curl https://your-sub2api.example.com/v1/systemone \
@@ -720,62 +604,78 @@ curl https://your-sub2api.example.com/v1/systemone \
   --data '{"model":"jev-latest","state":"Text to evaluate","questions":{"safety":{"type":"noul","instructions":"Evaluate whether the text is unsafe"}}}'
 ```
 
-The built-in price for `jev-latest`, versioned `jev-*` IDs (for example `jev-1.16.0`, `jev-1.14.0`, `jev-1.13.0`), and the `jev-preview` alias is the standard `$0.042` per million input tokens, with `$0` for output tokens; Clef and Clef-2 are `$0.24` per million input tokens, with output free. Base (LiteLLM/fallback), group, or channel pricing can override these prices. Models without pricing on the billing resolution chain are rejected with HTTP `400` before any upstream call. Credential, billing, permission, rate-limit, overload, server, and network failures (`401`, `402`, `403`, `429`, `529`, `5xx`, transport errors) use the existing account error policy (including custom error codes and temporary-unschedulable rules) and fail over to another account; request errors (`400`, `413`, and `422`) are returned without retrying another account and never change account state. TypeSafe groups (and Composite requests routed to TypeSafe) reject Messages, Chat Completions, Responses, and count_tokens requests with `404`.
+### Antigravity Support
 
----
-
-## Antigravity Support
-
-Sub2API supports [Antigravity](https://antigravity.so/) accounts. After authorization, dedicated endpoints are available for Claude and Gemini models.
-
-### Dedicated Endpoints
-
-| Endpoint | Model |
-|----------|-------|
-| `/antigravity/v1/messages` | Claude models |
-| `/antigravity/v1beta/` | Gemini models |
-
-### Claude Code Configuration
+Authorized [Antigravity](https://antigravity.so/) accounts expose dedicated endpoints for Claude (`/antigravity/v1/messages`) and Gemini (`/antigravity/v1beta/`):
 
 ```bash
+# Claude Code configuration example
 export ANTHROPIC_BASE_URL="http://localhost:8080/antigravity"
 export ANTHROPIC_AUTH_TOKEN="sk-xxx"
 ```
 
-### Hybrid Scheduling Mode
+Accounts also support optional **hybrid scheduling**, allowing general `/v1/messages` and `/v1beta/` endpoints to schedule Antigravity accounts.
 
-Antigravity accounts support optional **hybrid scheduling**. When enabled, the general endpoints `/v1/messages` and `/v1beta/` will also route requests to Antigravity accounts.
+> **⚠️ Warning**: Native Anthropic Claude and Antigravity Claude **cannot be mixed within the same conversation context**. Use separate groups to isolate them.
 
-> **⚠️ Warning**: Anthropic Claude and Antigravity Claude **cannot be mixed within the same conversation context**. Use groups to isolate them properly.
+---
+
+## Documentation Index
+
+| Document | Description |
+|----------|-------------|
+| [`docs/PAYMENT.md`](docs/PAYMENT.md) / [`docs/PAYMENT_CN.md`](docs/PAYMENT_CN.md) | Built-in payment gateway configuration (EasyPay, Alipay, WeChat Pay, Stripe, Airwallex) |
+| [`docs/COMPOSITE_GROUPS.md`](docs/COMPOSITE_GROUPS.md) | Composite Groups cross-provider model route registry and resolution rules |
+| [`docs/ASYNC_IMAGE_TASKS.md`](docs/ASYNC_IMAGE_TASKS.md) | Asynchronous image tasks and S3-compatible object storage setup |
+| [`docs/mcp.md`](docs/mcp.md) | Remote management MCP server (OAuth 2.1 + PKCE) deployment and tool catalog |
+| [`docs/PLUGIN_DEVELOPMENT.md`](docs/PLUGIN_DEVELOPMENT.md) | Local OAuth outbound transport plugin development and signature verification |
+| [`deploy/EDGE_SECURITY.md`](deploy/EDGE_SECURITY.md) | Reverse proxy, CDN/WAF trust boundaries, trusted proxy chains, and ingress memory limits |
+| [`deploy/APPLE_CONTAINER.md`](deploy/APPLE_CONTAINER.md) | Native macOS 26 Apple `container` deployment and operations guide |
+| [`deploy/DATAMANAGEMENTD_CN.md`](deploy/DATAMANAGEMENTD_CN.md) | Host `datamanagementd` daemon deployment and socket mounting guide |
+| [`DEV_GUIDE.md`](DEV_GUIDE.md) | Architecture layers, development conventions, and debugging guide |
+| [`docs/releases/`](docs/releases/) | Sub2API Xray formal release notes archive |
 
 ---
 
 ## Project Structure
 
-```
-sub2api/
-├── backend/                  # Go backend service
-│   ├── cmd/server/           # Application entry
-│   ├── internal/             # Internal modules
-│   │   ├── config/           # Configuration
-│   │   ├── model/            # Data models
-│   │   ├── service/          # Business logic
-│   │   ├── handler/          # HTTP handlers
-│   │   └── gateway/          # API gateway core
-│   └── resources/            # Static resources
+```text
+sub2api-xray/
+├── backend/                  # Go backend service (Gin + Ent + Wire)
+│   ├── cmd/server/           # Application entrypoint & VERSION file
+│   ├── ent/                  # Ent ORM schemas & generated code
+│   ├── internal/             # Core application packages
+│   │   ├── config/           # Configuration loading & validation
+│   │   ├── domain/           # Domain constants & core types
+│   │   ├── gateway/          # Multi-protocol API gateway forwarding core
+│   │   ├── handler/          # Admin, user & /api/v1/my/* HTTP handlers
+│   │   ├── repository/       # PostgreSQL, Redis & upstream HTTP/proxy transports
+│   │   ├── service/          # Scheduling, billing, private resources, Retry Filter & Xray/sing-box runtimes
+│   │   └── web/              # Embedded frontend dist target
+│   ├── migrations/           # Incremental PostgreSQL SQL migrations
+│   └── resources/            # Built-in fallback model pricing & static assets
 │
-├── frontend/                 # Vue 3 frontend
+├── frontend/                 # Vue 3 + TypeScript + TailwindCSS frontend
 │   └── src/
-│       ├── api/              # API calls
-│       ├── stores/           # State management
-│       ├── views/            # Page components
-│       └── components/       # Reusable components
+│       ├── api/              # Backend API clients
+│       ├── components/       # Shared UI & domain components
+│       ├── i18n/             # Localization bundles
+│       ├── router/           # Vue Router & permission guards
+│       ├── stores/           # Pinia state stores
+│       └── views/            # Admin console, user console & "My Resource Pool" views
 │
-└── deploy/                   # Deployment files
-    ├── docker-compose.yml    # Docker Compose configuration
-    ├── .env.example          # Environment variables for Docker Compose
-    ├── config.example.yaml   # Full config file for binary deployment
-    └── install.sh            # One-click installation script
+├── deploy/                   # Deployment & orchestration manifests
+│   ├── docker-compose.local.yml # Local bind-mount Compose file (recommended)
+│   ├── docker-compose.yml    # Named-volume Compose file
+│   ├── docker-deploy.sh      # One-click Docker deployment preparation script
+│   ├── apple-container.sh    # macOS Apple container lifecycle script
+│   ├── install.sh            # Linux one-click binary installer & upgrader
+│   ├── .env.example          # Container environment template
+│   └── config.example.yaml   # Complete binary configuration template
+│
+├── docs/                     # Operator guides, compliance docs & release notes
+├── tools/                    # Release helper & verification scripts
+└── Dockerfile                # Multi-stage image build bundling frontend, Xray Core & sing-box
 ```
 
 ## Star History
