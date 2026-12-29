@@ -128,7 +128,7 @@ func TestRetryFilterCCAttemptInterceptsBeforeConverterCompletion(t *testing.T) {
 			}
 			resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}, "X-Request-Id": {"attempt-1"}}, Body: reader}
 			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
-			_, err := svc.streamChatCompletionsAsAnthropic(c, account, resp, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
+			_, err := svc.streamChatCompletionsAsAnthropic(c, resp, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
 			var candidate *UpstreamFailoverError
 			require.ErrorAs(t, err, &candidate)
 			require.True(t, candidate.RetryableOnSameAccount)
@@ -174,7 +174,7 @@ func TestRetryFilterCCAttemptLegacyModesAndSemanticBoundary(t *testing.T) {
 			body += retryFilterCCError + "data: [DONE]\n\n"
 			resp := &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
-			_, err := svc.streamChatCompletionsAsAnthropic(c, account, resp, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
+			_, err := svc.streamChatCompletionsAsAnthropic(c, resp, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
 			var failover *UpstreamFailoverError
 			require.False(t, errors.As(err, &failover))
 			require.NoError(t, err, "the CC converter retains its legacy completion when interception cannot apply")
@@ -241,6 +241,39 @@ func TestRetryFilterMessagesResponsesCreatedThenFailed(t *testing.T) {
 	require.Len(t, retryFilterAttemptEvents(t, c), 1)
 }
 
+func TestRetryFilterMessagesBeforeContentReadError(t *testing.T) {
+	for _, action := range []string{model.RetryFilterActionObserve, model.RetryFilterActionTerminate} {
+		t.Run(action, func(t *testing.T) {
+			rule := &model.RetryFilterRule{EmptyResponseMode: model.RetryFilterEmptyResponseInterrupted, Action: action}
+			message := "interrupted before output"
+			if action == model.RetryFilterActionTerminate {
+				rule.TerminateMessage = &message
+			}
+			runtime := retryFilterAttemptRuntimeForTest(rule)
+			c, rec, account := retryFilterAttemptContextForTest(runtime)
+			resp := newStreamReadFailoverResponse(&errTailReader{data: []byte(preContentCreatedFrame), err: io.ErrUnexpectedEOF})
+			svc := &OpenAIGatewayService{cfg: rawChatCompletionsTestConfig()}
+			_, err := svc.handleAnthropicStreamingResponse(resp, c, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", time.Now())
+			var failure *UpstreamFailoverError
+			require.ErrorAs(t, err, &failure)
+			require.Empty(t, rec.Body.String())
+			require.Equal(t, RetryFilterEventEmptyInterruptedStream, failure.RetryFilterEventType)
+			decision := runtime.Apply(c.Request.Context(), c, RetryFilterInput{Account: account, FailoverErr: failure})
+			require.NotNil(t, decision)
+			require.Equal(t, action, decision.Action)
+			require.Len(t, retryFilterAttemptEvents(t, c), 1)
+			if action == model.RetryFilterActionTerminate {
+				require.Equal(t, NextAccountStop, failure.NextAccountAction)
+				require.Equal(t, message, failure.ClientMessage)
+			} else {
+				require.True(t, failure.ShouldRetryNextAccount())
+				require.Equal(t, OpenAIUpstreamStreamReadErrorCode, failure.StreamReadErrorCode)
+				require.NotNil(t, failure.StreamFailedFrame)
+			}
+		})
+	}
+}
+
 func TestRetryFilterNativeAnthropicMetaThenEnd(t *testing.T) {
 	meta := "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m1\",\"role\":\"assistant\",\"content\":[]}}\n\n"
 	for _, ending := range []string{"EOF", "completed", "read_error", "stream_error"} {
@@ -300,7 +333,7 @@ func TestRetryFilterCCResourceLimitIsNotAnEmptyUpstreamFailure(t *testing.T) {
 	cfg := rawChatCompletionsTestConfig()
 	cfg.Gateway.MaxLineSize = 2 * openAIFirstOutputStageMaxBytes
 	svc := &OpenAIGatewayService{cfg: cfg}
-	_, err := svc.streamChatCompletionsAsAnthropic(c, account, resp, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
+	_, err := svc.streamChatCompletionsAsAnthropic(c, resp, account, "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
 	require.ErrorIs(t, err, errOpenAIFirstOutputStageLimit)
 	var failure *UpstreamFailoverError
 	require.False(t, errors.As(err, &failure))

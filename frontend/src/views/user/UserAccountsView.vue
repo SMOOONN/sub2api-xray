@@ -8,12 +8,12 @@
               v-model="params.search"
               :placeholder="t('admin.accounts.searchAccounts')"
               class="w-full sm:w-64"
-              @search="reload"
+              @search="changePage(1)"
             />
-            <Select v-model="params.platform" class="w-full sm:w-40" :options="platformFilterOptions" @change="reload" />
-            <Select v-model="params.type" class="w-full sm:w-40" :options="typeFilterOptions" @change="reload" />
-            <Select v-model="params.status" class="w-full sm:w-40" :options="statusFilterOptions" @change="reload" />
-            <Select v-model="params.group_id" class="w-full sm:w-44" :options="groupFilterOptions" searchable @change="reload" />
+            <Select v-model="params.platform" class="w-full sm:w-40" :options="platformFilterOptions" @change="changePage(1)" />
+            <Select v-model="params.type" class="w-full sm:w-40" :options="typeFilterOptions" @change="changePage(1)" />
+            <Select v-model="params.status" class="w-full sm:w-40" :options="statusFilterOptions" @change="changePage(1)" />
+            <Select v-model="params.group_id" class="w-full sm:w-44" :options="groupFilterOptions" searchable @change="changePage(1)" />
           </div>
 
           <div class="flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto">
@@ -347,7 +347,10 @@ async function loadReferences() {
   proxies.value = proxyPage.items as unknown as Proxy[]
 }
 
-async function reload() {
+let listRequestId = 0
+
+async function reload(): Promise<void> {
+  const requestId = ++listRequestId
   loading.value = true
   try {
     const result = await myResourcesApi.accounts.list({
@@ -356,14 +359,21 @@ async function reload() {
       page: pagination.page,
       page_size: pagination.page_size,
     })
+    if (requestId !== listRequestId) return
+    const lastPage = Math.max(1, result.pages)
+    if (pagination.page > lastPage) {
+      pagination.page = lastPage
+      if (result.total > 0) return reload()
+    }
     accounts.value = result.items
     pagination.total = result.total
     pagination.pages = result.pages
     selectedIds.value = selectedIds.value.filter(id => accounts.value.some(row => Number(row.id) === id))
   } catch (error) {
+    if (requestId !== listRequestId) return
     appStore.showError(extractApiErrorMessage(error, mr('messages.loadAccountFailed')))
   } finally {
-    loading.value = false
+    if (requestId === listRequestId) loading.value = false
   }
 }
 
@@ -609,6 +619,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  listRequestId++
   if (timer) clearInterval(timer)
   document.removeEventListener('click', handleClickOutside)
 })

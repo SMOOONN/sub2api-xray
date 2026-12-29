@@ -122,7 +122,8 @@ func (s *OpenAIGatewayService) failoverOpenAIUpstreamHTTPError(
 	if hit, _, _ := detectOpenAICyberPolicy(respBody); hit {
 		return nil, nil
 	}
-	if isClaudeSafeguardForAccount(account, resp.StatusCode, respBody, upstreamModel) {
+	if isClaudeSafeguardForAccount(account, resp.StatusCode, respBody, upstreamModel) ||
+		isOpenAIUpstreamSafetyRefusal(resp.StatusCode, respBody) || isOpenAIChannelRejection(resp.StatusCode, respBody) {
 		return nil, nil
 	}
 	shouldFailover := s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody)
@@ -412,7 +413,9 @@ func (s *OpenAIGatewayService) scanCCStream(
 		if observer := upstreamResponseModelObserverFromContext(c); observer != nil {
 			observer.ObserveOpenAI([]byte(payload), "")
 		}
-		MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, []byte(payload), requestID)
+		if MarkOpenAIUpstreamSafetyEvent(c, http.StatusOK, payloadBytes, requestID) {
+			st.SemanticOutputSeen = true
+		}
 
 		if u := extractCCStreamUsage(payload); u != nil {
 			st.Usage = *u

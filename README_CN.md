@@ -60,11 +60,12 @@ Sub2API Xray 是 [Sub2API](https://github.com/Wei-Shaw/sub2api) 的持续维护�
 
 ## 当前版本
 
-当前正式发布版本为 **0.2.32-xray8**（基于官方 `v0.2.32`）：
+当前正式发布版本为 **0.2.33-xray8**（基于官方 `v0.2.33`）：
 
-- 同步进程级蓝绿平滑热重启、System One 协议解耦与扩展、Gemini Interactions、分组 8K 图片独立定价（同步覆盖用户私有分组）、复合分组选号错误规则自定义、可选服务端 `video_read` 视频读取桥接，以及 Claude Safeguard / OpenAI 内容安全审计治理。
-- 明确上游内容安全拦截（`ClaudeSafeguard` / `OpenAICyberPolicy`）优先阻断并留证，其余上游错误保持重试过滤器显式规则优先；`main` 分支已进一步将 OpenAI HTTP/2 → HTTP/1.1 代理兼容自动回退扩展至 `SOCKS5`/`SOCKS5H`（覆盖内置 Xray / sing-box 本地 SOCKS5 节点与流式读取阶段）。
-- Go 升级至 `1.27.5`、`golang.org/x/net` 升级至 `v0.64.0`，并完成前端依赖（`axios`、`es-toolkit`、`parse5`）安全加固。
+- 密码重置支持多个前端域名。受限管理员可按授权查询 Claude 重置次数，新建分组时可从可调度账号获取候选模型。
+- Gemini 原生 Google 搜索按查询次数计费，修复 8K 图片用量、无图片产出时的图片计费及充值优惠舍入和支付履约问题。
+- Responses 支持配置首次输出超时后的账号切换上限，OpenAI 通过 SOCKS5 代理遇到 HTTP/2 兼容错误时可自动回退到 HTTP/1.1。Chat 和 Responses 排队使用 SSE 注释心跳，Messages 使用 Claude JSON 心跳。
+- 明确的上游安全拒绝优先阻断并留证。原生 HTTP Responses 对纯 `request_filtered` 渠道限制，仅在两端可信且请求可安全重放时允许切换一次异主机。私有账号切换筛选条件时回到首页。
 - 安装脚本、在线升级与双架构容器镜像统一由 [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) 与 `ghcr.io/smooonn/sub2api-xray` 提供，历次版本说明见 [`docs/releases/`](docs/releases/)。
 
 ---

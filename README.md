@@ -60,11 +60,12 @@ This repository is independently maintained and is not the upstream project's of
 
 ## Current Version
 
-The current formal release is **0.2.32-xray8** (based on upstream `v0.2.32`):
+The current formal release is **0.2.33-xray8** (based on upstream `v0.2.33`):
 
-- Syncs process-level blue-green graceful reload, System One protocol decoupling and expansion, Gemini Interactions, per-group 8K image pricing (extended to private user groups), custom account-selection error rules for composite groups, optional server-side `video_read` bridging, and Claude Safeguard / OpenAI content-safety governance.
-- Enforces upstream content-safety blocks (`ClaudeSafeguard` / `OpenAICyberPolicy`) first with audit evidence before retry/failover, while keeping explicit Retry Filter rule precedence for all other upstream errors; the `main` branch also extends automatic OpenAI HTTP/2 → HTTP/1.1 proxy fallback to `SOCKS5`/`SOCKS5H` (covering embedded Xray / sing-box local SOCKS5 endpoints and mid-stream reads).
-- Upgrades Go to `1.27.5` and `golang.org/x/net` to `v0.64.0`, alongside frontend security updates (`axios`, `es-toolkit`, `parse5`).
+- Adds multiple frontend domains for password reset, permission-scoped Claude reset-count lookup, and model suggestions from schedulable accounts when creating a group.
+- Adds per-query Gemini Google Search billing and fixes 8K image usage, image charges when generation returns no image, and payment rounding and fulfillment.
+- Adds a Responses account-switch limit after first-output timeouts and automatic HTTP/2 to HTTP/1.1 fallback through SOCKS5 proxies. Chat and Responses send SSE comment heartbeats while queued, and Messages sends Claude JSON heartbeats.
+- Records and stops explicit upstream safety refusals. Native HTTP Responses may switch once to another trusted host for a channel-only `request_filtered` response if the request can be safely replayed. Private account filters reset pagination to the first page.
 - Installers, online updates, and multi-arch container images are published via [SMOOONN/sub2api-xray](https://github.com/SMOOONN/sub2api-xray) and `ghcr.io/smooonn/sub2api-xray`. Release archives are available under [`docs/releases/`](docs/releases/).
 
 ---

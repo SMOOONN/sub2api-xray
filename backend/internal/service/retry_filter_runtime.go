@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -74,11 +75,38 @@ func (r *RetryFilterRuntime) Evaluate(ctx context.Context, account *Account, gro
 	return r.EvaluateWithEvent(ctx, account, group, modelName, failoverErr, eventType)
 }
 
+// Only the native Responses loop can authorize a request_filtered replay.
+// Its handler receives a bodyless signal after the service has checked the body.
+func openAIRequestPolicyOwnsFailure(account *Account, failure *UpstreamFailoverError) bool {
+	if failure.Reason == OpenAIRequestFilteredReason {
+		return true
+	}
+	status, body := failure.StatusCode, failure.ResponseBody
+	if frame := failure.StreamFailedFrame; frame != nil {
+		// The synthetic failover status can be 502 even for a safety event.
+		status, body = http.StatusOK, frame.Payload
+	}
+	if hit, _, _ := detectOpenAICyberPolicy(body); hit {
+		return true
+	}
+	if account.Platform == PlatformGrok && isGrokContentPolicyRejection(status, body) {
+		return true
+	}
+	return isOpenAIUpstreamSafetyRefusal(status, body) || isOpenAIChannelRejection(status, body)
+}
+
+func isOpenAIChannelRejection(status int, body []byte) bool {
+	return status == http.StatusBadRequest && isOpenAIRequestFiltered(body)
+}
+
 // EvaluateWithEvent is the request-aware entry point for semantic empty
 // request/response conditions. The failover error remains optional so callers
 // can evaluate a preflight request-empty event before an upstream call.
 func (r *RetryFilterRuntime) EvaluateWithEvent(ctx context.Context, account *Account, group *Group, modelName string, failoverErr *UpstreamFailoverError, eventType string) *RetryFilterDecision {
 	if !r.appliesToAccount(ctx, account) {
+		return nil
+	}
+	if failoverErr != nil && account.IsOpenAICompatible() && openAIRequestPolicyOwnsFailure(account, failoverErr) {
 		return nil
 	}
 	presetID := r.ResolvePresetID(ctx, account, group)
@@ -292,6 +320,11 @@ func RetryFilterResponseHasValidOutput(eventType string, payload []byte) bool {
 	var value any
 	if err := json.Unmarshal(payload, &value); err != nil {
 		return false
+	}
+	// A refusal can have no text and still be the final answer. Preserve it
+	// across the following message_stop frame and the stream's EOF.
+	if hit, _, _ := DetectClaudeRefusalPayload(payload); hit {
+		return true
 	}
 	return retryFilterValueHasValidOutput(eventType, value)
 }

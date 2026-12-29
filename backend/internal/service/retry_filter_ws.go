@@ -50,6 +50,9 @@ func (s *OpenAIGatewayService) interceptOpenAIWSRetryFilterFailure(ctx context.C
 	if ctx.Err() != nil || attempt == nil || !attempt.runtime.appliesToAccount(ctx, account) {
 		return nil
 	}
+	if isOpenAIUpstreamSafetyRefusal(http.StatusOK, body) {
+		return nil
+	}
 	candidate := s.newOpenAIAccountFailoverError(account, status, headers, body, message, false,
 		account.IsPoolMode() && account.IsPoolModeRetryableStatus(status))
 	candidate.NextAccountAction = NextAccountStop

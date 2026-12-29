@@ -287,6 +287,19 @@ func TestRetryFilterResponsesEmptyTerminateReleasesAcquiredAndWaitedSlot(t *test
 	}
 }
 
+func requireQueueCommentPings(t *testing.T, body string) {
+	t.Helper()
+	pings, _, found := strings.Cut(body, "event:")
+	require.True(t, found, body)
+	require.NotEmpty(t, pings)
+	for pings != "" {
+		var ok bool
+		pings, ok = strings.CutPrefix(pings, string(SSEPingFormatComment))
+		require.True(t, ok, body)
+	}
+	require.NotContains(t, body, string(SSEPingFormatClaude))
+}
+
 func TestRetryFilterResponsesEmptyTerminateAfterWaitHeartbeat(t *testing.T) {
 	beat := make(chan struct{}, 1)
 	slots := &retryFilterLoopSlots{waitForBeat: beat}
@@ -298,7 +311,7 @@ func TestRetryFilterResponsesEmptyTerminateAfterWaitHeartbeat(t *testing.T) {
 	rec := &retryFilterBeatRecorder{ResponseRecorder: httptest.NewRecorder(), beat: beat}
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"gpt-5","input":[],"stream":true}`)))
 	require.Equal(t, http.StatusOK, rec.Code, "the actual slot-wait heartbeat committed HTTP 200")
-	require.Contains(t, rec.Body.String(), ":\n\n")
+	requireQueueCommentPings(t, rec.Body.String())
 	require.Equal(t, 1, strings.Count(rec.Body.String(), "event: response.failed\n"))
 	require.Contains(t, rec.Body.String(), message)
 	require.Empty(t, upstream.hits)
@@ -344,13 +357,80 @@ func TestRetryFilterGenericChatEmptyTerminateAfterWaitHeartbeat(t *testing.T) {
 	rec := &retryFilterBeatRecorder{ResponseRecorder: httptest.NewRecorder(), beat: beat}
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"claude-test","messages":[],"stream":true}`)))
 	require.Equal(t, http.StatusOK, rec.Code, "the actual slot-wait heartbeat committed HTTP 200")
-	require.Contains(t, rec.Body.String(), string(SSEPingFormatClaude))
+	requireQueueCommentPings(t, rec.Body.String())
 	require.Equal(t, 1, strings.Count(strings.ReplaceAll(rec.Body.String(), "event: ", "event:"), "event:error\n"))
 	require.Contains(t, rec.Body.String(), message)
 	require.NotContains(t, rec.Body.String(), "[DONE]")
 	require.Empty(t, upstream.hits)
 	require.False(t, slots.held)
 	require.Equal(t, 1, slots.releases)
+}
+
+func TestRetryFilterResponsesRequestPolicyPrecedence(t *testing.T) {
+	const normal = `{"model":"gpt-5.1","input":"hello"}`
+	const filtered = `{"error":{"code":"request_filtered"}}`
+	const safety = `{"error":{"type":"invalid_prompt","message":"Your prompt was flagged."}}`
+	badRequest := func(body string) *http.Response {
+		return &http.Response{
+			StatusCode: http.StatusBadRequest,
+			Header:     http.Header{"Content-Type": {"application/json"}},
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}
+	}
+	for _, tc := range []struct {
+		name     string
+		body     string
+		failure  string
+		hosts    []string
+		repeated bool
+		wantIDs  []int64
+		status   int
+	}{
+		{"safety", normal, safety, nil, false, []int64{1}, 400},
+		{"disabled", normal, filtered, []string{}, false, []int64{1}, 400},
+		{"untrusted source", normal, filtered, []string{"b.example"}, false, []int64{1}, 400},
+		{"private state", `{"model":"gpt-5.1","input":"hello","store":true}`, filtered, nil, false, []int64{1}, 400},
+		{"trusted alternate", normal, filtered, nil, false, []int64{1, 3}, 200},
+		{"only once", normal, filteredEnvelope, nil, true, []int64{1, 3}, 400},
+		{"ordinary rule", normal, `{"error":{"code":"invalid_prompt_cache_key"}}`, nil, false, []int64{1, 2}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			accounts := filteredAccounts(4)
+			for i := range accounts {
+				accounts[i].Credentials["retry_filter_preset_id"] = int64(1)
+			}
+			accounts[1].Credentials["base_url"] = "https://untrusted.example"
+			accounts[3].Credentials["base_url"] = "https://c.example"
+			second := astra200()
+			if tc.repeated {
+				second = badRequest(filtered)
+			}
+			upstream := newAstraProCapturedUpstream(badRequest(tc.failure), second, astra200())
+			h, repo := newRequestFilteredHandler(t, accounts, upstream, &filteredFixture{})
+			h.maxAccountSwitches = 3
+			if tc.hosts != nil {
+				h.cfg.Gateway.OpenAIRequestFilteredHosts = tc.hosts
+			}
+			h.retryFilterRuntime = newHandlerRetryFilterRuntime(&model.RetryFilterRule{
+				ID: 88, PresetID: 1, Enabled: true, StatusCodes: []int{400}, Action: model.RetryFilterActionSwitchAccount,
+			})
+			c, rec := newAstraProFailoverContext(t, tc.body)
+			h.Responses(c)
+			_, ids, _ := upstream.snapshot()
+			require.Equal(t, tc.wantIDs, ids, rec.Body.String())
+			require.Equal(t, tc.status, rec.Code, rec.Body.String())
+			require.Empty(t, repo.errorIDs())
+			require.Empty(t, repo.rateLimitedAccountIDs())
+			require.Empty(t, repo.setTempIDs)
+			mark := service.GetOpsOpenAISafety(c)
+			if tc.failure == safety {
+				require.NotNil(t, mark)
+				require.Equal(t, "invalid_prompt", mark.Code)
+			} else {
+				require.Nil(t, mark)
+			}
+		})
+	}
 }
 
 func TestRetryFilterGenericChatTerminatePreservesExistingStreamOutput(t *testing.T) {
